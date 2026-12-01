@@ -59,6 +59,9 @@ export class MapRenderer {
   private dots = new Graphics();
   private labelLayer = new Container();
   private iconLayer = new Container();
+  /** Soft sprite effects (smoke clouds, flames, flash glare) under the crisp vector overlays. */
+  private fxLayer = new Container();
+  private fxTex = new Map<string, Texture>();
   private topLayer = new Container();
   private iconTex = new Map<string, Texture>();
   private sprites: Sprite[] = [];
@@ -99,7 +102,8 @@ export class MapRenderer {
       return;
     }
     this.host.appendChild(this.app.canvas);
-    this.world.addChild(this.radarLayer, this.heatSprite, this.fx, this.iconLayer, this.dots, this.topLayer, this.labelLayer);
+    this.world.addChild(this.radarLayer, this.heatSprite, this.fxLayer, this.fx, this.iconLayer, this.dots, this.topLayer, this.labelLayer);
+    this.makeFxTextures();
     await this.loadIcons();
     this.app.stage.addChild(this.world);
     this.app.ticker.stop(); // we render on the playback clock instead
@@ -131,10 +135,98 @@ export class MapRenderer {
     );
   }
 
-  /** Places a tinted icon sprite of height `h` (world units) centred on x, y. Returns false if unavailable. */
-  private icon(layer: Container, name: string, x: number, y: number, h: number, tint: number, alpha = 1, rot = 0): boolean {
-    const tex = this.iconTex.get(name);
-    if (!tex) return false;
+  /** Generates the soft effect textures (no image assets needed). */
+  private makeFxTextures() {
+    const canvas = (w: number, h: number) => {
+      const c = document.createElement("canvas");
+      c.width = w;
+      c.height = h;
+      return [c, c.getContext("2d")!] as const;
+    };
+    // Smoke puffs: lumpy clouds made of many soft blobs, faded at the rim. Three variants.
+    for (let v = 0; v < 3; v++) {
+      const [c, ctx] = canvas(160, 160);
+      for (let i = 0; i < 46; i++) {
+        const a = rand(v * 101 + i) * Math.PI * 2;
+        const d = Math.sqrt(rand(v * 57 + i * 3)) * 54;
+        const r = 18 + rand(v * 31 + i * 7) * 26;
+        const x = 80 + Math.cos(a) * d, y = 80 + Math.sin(a) * d;
+        const gr = ctx.createRadialGradient(x, y, 0, x, y, r);
+        const shade = 200 + Math.round(rand(v * 13 + i) * 55);
+        gr.addColorStop(0, `rgba(${shade},${shade},${shade},0.3)`);
+        gr.addColorStop(1, `rgba(${shade},${shade},${shade},0)`);
+        ctx.fillStyle = gr;
+        ctx.fillRect(0, 0, 160, 160);
+      }
+      ctx.globalCompositeOperation = "destination-in";
+      const mask = ctx.createRadialGradient(80, 80, 56, 80, 80, 80);
+      mask.addColorStop(0, "rgba(0,0,0,1)");
+      mask.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = mask;
+      ctx.fillRect(0, 0, 160, 160);
+      this.fxTex.set(`smoke${v}`, Texture.from(c));
+    }
+    // Flame: hot white core through yellow and orange to a transparent red rim.
+    {
+      const [c, ctx] = canvas(128, 128);
+      const gr = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+      gr.addColorStop(0, "rgba(255,250,225,1)");
+      gr.addColorStop(0.22, "rgba(255,214,110,0.95)");
+      gr.addColorStop(0.5, "rgba(255,120,30,0.6)");
+      gr.addColorStop(0.78, "rgba(200,45,10,0.22)");
+      gr.addColorStop(1, "rgba(150,20,0,0)");
+      ctx.fillStyle = gr;
+      ctx.fillRect(0, 0, 128, 128);
+      this.fxTex.set("flame", Texture.from(c));
+    }
+    // Glare: bright centre with a long soft falloff.
+    {
+      const [c, ctx] = canvas(256, 256);
+      const gr = ctx.createRadialGradient(128, 128, 0, 128, 128, 128);
+      gr.addColorStop(0, "rgba(255,255,255,1)");
+      gr.addColorStop(0.08, "rgba(255,255,255,0.9)");
+      gr.addColorStop(0.25, "rgba(255,250,230,0.35)");
+      gr.addColorStop(0.6, "rgba(255,245,220,0.08)");
+      gr.addColorStop(1, "rgba(255,245,220,0)");
+      ctx.fillStyle = gr;
+      ctx.fillRect(0, 0, 256, 256);
+      this.fxTex.set("glare", Texture.from(c));
+    }
+    // Streak: a thin horizontal lens-flare line.
+    {
+      const [c, ctx] = canvas(512, 32);
+      const gx = ctx.createLinearGradient(0, 0, 512, 0);
+      gx.addColorStop(0, "rgba(255,255,255,0)");
+      gx.addColorStop(0.5, "rgba(255,255,255,1)");
+      gx.addColorStop(1, "rgba(255,255,255,0)");
+      ctx.fillStyle = gx;
+      ctx.fillRect(0, 0, 512, 32);
+      ctx.globalCompositeOperation = "destination-in";
+      const gy = ctx.createLinearGradient(0, 0, 0, 32);
+      gy.addColorStop(0, "rgba(0,0,0,0)");
+      gy.addColorStop(0.5, "rgba(0,0,0,1)");
+      gy.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = gy;
+      ctx.fillRect(0, 0, 512, 32);
+      this.fxTex.set("streak", Texture.from(c));
+    }
+  }
+
+  /** Places an effect sprite sized w × h (world units) centred on x, y. */
+  private fxSprite(name: string, x: number, y: number, w: number, h: number, tint: number, alpha: number, rot = 0, add = false) {
+    const tex = this.fxTex.get(name);
+    if (!tex || alpha <= 0.002) return;
+    const sp = this.nextSprite(this.fxLayer);
+    sp.texture = tex;
+    sp.tint = tint;
+    sp.alpha = Math.min(1, alpha);
+    sp.rotation = rot;
+    sp.blendMode = add ? "add" : "normal";
+    sp.scale.set(w / tex.width, h / tex.height);
+    sp.position.set(x, y);
+  }
+
+  private nextSprite(layer: Container) {
     let sp = this.sprites[this.spritesUsed];
     if (!sp) {
       sp = new Sprite();
@@ -143,8 +235,17 @@ export class MapRenderer {
     }
     this.spritesUsed++;
     if (sp.parent !== layer) layer.addChild(sp);
-    sp.texture = tex;
     sp.visible = true;
+    return sp;
+  }
+
+  /** Places a tinted icon sprite of height `h` (world units) centred on x, y. Returns false if unavailable. */
+  private icon(layer: Container, name: string, x: number, y: number, h: number, tint: number, alpha = 1, rot = 0): boolean {
+    const tex = this.iconTex.get(name);
+    if (!tex) return false;
+    const sp = this.nextSprite(layer);
+    sp.texture = tex;
+    sp.blendMode = "normal";
     sp.tint = tint;
     sp.alpha = alpha;
     sp.rotation = rot;
@@ -467,11 +568,11 @@ export class MapRenderer {
         const left = (n.endTick - t) / 64;
         const total = Math.max(1, n.endTick - n.detonateTick) / 64;
         if (n.kind === "smoke" && t < n.endTick) {
-          this.drawSmoke(g, x, y, units(SMOKE_RADIUS), age, left, total, gi, this.teamColorOf(s, n.thrower), inv);
+          this.drawSmoke(g, x, y, units(SMOKE_RADIUS), age, left, total, gi, this.teamColorOf(s, n.thrower), inv, t);
         } else if ((n.kind === "molotov" || n.kind === "incendiary") && t < n.endTick) {
           this.drawFire(g, x, y, units(FIRE_RADIUS), age, left, total, t, gi, inv);
         } else if (n.kind === "he" && age < HE_FX_SECONDS) {
-          this.drawHe(g, x, y, age, units, inv);
+          this.drawHe(g, x, y, age, units, inv, gi);
         } else if (n.kind === "flash" && age < FLASH_FX_SECONDS) {
           this.drawFlash(g, s, n.thrower, n.detonateTick, x, y, age, units, inv);
         } else if (n.kind === "decoy" && t < n.endTick) {
@@ -534,69 +635,74 @@ export class MapRenderer {
   }
 
   /** Smoke: opaque cloud at its real radius with a crisp edge and a timer ring. */
-  private drawSmoke(g: Graphics, x: number, y: number, R: number, age: number, left: number, total: number, seed: number, team: number, inv: number) {
-    const grow = Math.min(1, age / 0.5);
-    const k = Math.min(1, age / 0.25) * Math.min(1, left / 1.2);
-    const rad = R * (0.55 + 0.45 * easeOut(grow));
-    g.circle(x, y, rad).fill({ color: 0x8e99a6, alpha: 0.62 * k });
-    // Puffs give it a cloud texture; they stay inside the edge so the radius stays exact.
-    for (let i = 0; i < 7; i++) {
-      const ang = rand(seed * 13 + i) * Math.PI * 2;
-      const d = rad * (0.15 + 0.4 * rand(seed * 7 + i * 3));
-      const pr = rad * (0.3 + 0.15 * rand(seed * 5 + i * 11));
-      g.circle(x + Math.cos(ang) * d, y + Math.sin(ang) * d, pr).fill({ color: 0xd9e0e8, alpha: 0.16 * k });
+  private drawSmoke(g: Graphics, x: number, y: number, R: number, age: number, left: number, total: number, seed: number, team: number, inv: number, t: number) {
+    const grow = easeOut(Math.min(1, age / 0.6));
+    const k = Math.min(1, age / 0.25) * Math.min(1, left / 1.5);
+    const rad = R * (0.5 + 0.5 * grow);
+    // Billowing cloud: a dense core plus puffs that slowly turn and breathe, all kept inside the radius.
+    const spin = t / 64 / 40;
+    this.fxSprite(`smoke${seed % 3}`, x, y, rad * 2.45, rad * 2.45, 0xaab3be, k, seed + spin);
+    for (let i = 0; i < 9; i++) {
+      const ang = rand(seed * 13 + i) * Math.PI * 2 + spin * (i % 2 ? 1 : -1);
+      const d = rad * (0.3 + 0.3 * rand(seed * 7 + i * 3));
+      const D = rad * (1.0 + 0.2 * rand(seed * 5 + i * 11)) * (1 + 0.04 * Math.sin(t / 40 + i));
+      const shade = i % 3 === 0 ? 0xd7dde4 : 0xbcc4cd;
+      this.fxSprite(`smoke${(seed + i) % 3}`, x + Math.cos(ang) * d, y + Math.sin(ang) * d, D, D, shade, 0.5 * k, ang * 2);
     }
-    g.circle(x, y, rad).stroke({ width: 2 * inv, color: 0xeef2f6, alpha: 0.85 * k });
-    g.circle(x, y, rad + 2 * inv).stroke({ width: 1.2 * inv, color: team, alpha: 0.7 * k });
+    // Crisp edge at the real radius, team colour, and the time left.
+    g.circle(x, y, rad).stroke({ width: 1.6 * inv, color: 0xeef2f6, alpha: 0.7 * k });
+    g.circle(x, y, rad + 2 * inv).stroke({ width: 1.2 * inv, color: team, alpha: 0.65 * k });
     this.timerRing(g, x, y, rad + 5 * inv, left / total, 0xffffff, k, inv);
   }
 
-  /** Fire: flickering flame-edged pool with a timer ring. */
+  /** Fire: scorch under dozens of additive, flickering flame sprites, with the area edge and a timer. */
   private drawFire(g: Graphics, x: number, y: number, R: number, age: number, left: number, total: number, t: number, seed: number, inv: number) {
     const k = Math.min(1, age / 0.3) * Math.min(1, left / 0.8);
     const rad = R * (0.45 + 0.55 * easeOut(Math.min(1, age / 1.5)));
-    const flame = (scale: number) => {
-      const pts: number[] = [];
-      const N = 22;
-      for (let i = 0; i < N; i++) {
-        const ang = (i / N) * Math.PI * 2;
-        const wob = 0.86 + 0.14 * Math.sin(ang * 5 + t * 0.35 + seed) * Math.sin(ang * 3 - t * 0.21);
-        const r = rad * scale * (i % 2 ? wob : wob * 1.08);
-        pts.push(x + Math.cos(ang) * r, y + Math.sin(ang) * r);
-      }
-      return pts;
-    };
-    g.poly(flame(1)).fill({ color: 0xff4d12, alpha: 0.42 * k }).stroke({ width: 1.6 * inv, color: 0xff8a2a, alpha: 0.9 * k });
-    g.poly(flame(0.62)).fill({ color: 0xffa424, alpha: 0.5 * k });
-    g.poly(flame(0.3)).fill({ color: 0xffe08a, alpha: 0.55 * k });
-    this.timerRing(g, x, y, rad * 1.1 + 4 * inv, left / total, 0xffa424, k, inv);
+    this.fxSprite(`smoke${seed % 3}`, x, y, rad * 2.05, rad * 2.05, 0x2a0c04, 0.8 * k, seed);
+    const N = 22;
+    for (let i = 0; i < N; i++) {
+      const ang = rand(seed * 17 + i) * Math.PI * 2;
+      const d = rad * 0.8 * Math.sqrt(rand(seed * 29 + i * 5));
+      const ph = t * (0.18 + 0.12 * rand(i * 3 + seed)) + i * 1.7;
+      const flick = 0.75 + 0.25 * Math.sin(ph) * Math.sin(ph * 0.53 + 1);
+      const D = rad * (0.55 + 0.35 * rand(seed * 3 + i * 7)) * flick;
+      // Flames lick a little: drift slightly with the flicker.
+      const jx = Math.sin(ph * 0.7) * rad * 0.04, jy = Math.cos(ph * 0.6) * rad * 0.04;
+      this.fxSprite("flame", x + Math.cos(ang) * d + jx, y + Math.sin(ang) * d + jy, D, D, 0xffffff, (0.45 + 0.35 * flick) * k, 0, true);
+    }
+    this.fxSprite("glare", x, y, rad * 1.6, rad * 1.6, 0xff9a3c, 0.35 * k * (0.85 + 0.15 * Math.sin(t * 0.4)), 0, true);
+    g.circle(x, y, rad).stroke({ width: 1.2 * inv, color: 0xff8a2a, alpha: 0.55 * k });
+    this.timerRing(g, x, y, rad + 5 * inv, left / total, 0xffa424, k, inv);
   }
 
-  /** HE: a sharp red starburst with a shockwave out to its damage radius, then a scorch mark. */
-  private drawHe(g: Graphics, x: number, y: number, age: number, units: (u: number) => number, inv: number) {
+  /** HE: fireball that bursts outward, a shockwave to its damage radius, then lingering smoke and scorch. */
+  private drawHe(g: Graphics, x: number, y: number, age: number, units: (u: number) => number, inv: number, seed: number) {
     const red = NADE_COLORS.he;
-    // Scorch mark that fades over the whole effect.
-    const sk = 1 - age / HE_FX_SECONDS;
-    g.circle(x, y, units(55)).fill({ color: 0x1a0705, alpha: 0.5 * sk });
-    g.circle(x, y, units(55)).stroke({ width: 1.2 * inv, color: red, alpha: 0.6 * sk });
-    // Shockwave ring to the damage radius.
+    const k = age / HE_FX_SECONDS;
+    // Lingering smoke and scorch.
+    this.fxSprite(`smoke${seed % 3}`, x, y, units(150), units(150), 0x1b0d08, 0.8 * (1 - k), seed);
+    this.fxSprite(`smoke${(seed + 1) % 3}`, x, y, units(120) * (1 + 0.6 * k), units(120) * (1 + 0.6 * k), 0x6b6f75, 0.5 * Math.min(1, age / 0.3) * (1 - k), -seed);
+    // Shockwave.
     if (age < 0.45) {
-      const k = easeOut(age / 0.45);
-      g.circle(x, y, units(HE_RADIUS) * k).stroke({ width: 3 * inv, color: red, alpha: 0.9 * (1 - k) });
-      g.circle(x, y, units(HE_RADIUS) * k).fill({ color: red, alpha: 0.1 * (1 - k) });
+      const w = easeOut(age / 0.45);
+      g.circle(x, y, units(HE_RADIUS) * w).stroke({ width: 3 * inv, color: red, alpha: 0.85 * (1 - w) });
     }
-    // Starburst.
-    if (age < 0.7) {
-      const k = age / 0.7;
-      const pop = easeOut(Math.min(1, age / 0.12));
-      const outer = units(110) * pop * (1 + 0.15 * k);
-      g.poly(starPoints(x, y, outer, outer * 0.45, 10, 0.3)).fill({ color: red, alpha: 0.9 * (1 - k) });
-      g.poly(starPoints(x, y, outer * 0.6, outer * 0.3, 10, 0)).fill({ color: 0xffc04a, alpha: 0.95 * (1 - k) });
-      g.circle(x, y, outer * 0.18).fill({ color: 0xffffff, alpha: 1 - k });
+    // Fireball burst.
+    if (age < 0.8) {
+      const b = age / 0.8;
+      const pop = easeOut(Math.min(1, age / 0.15));
+      for (let i = 0; i < 12; i++) {
+        const ang = (i / 12) * Math.PI * 2 + rand(seed + i);
+        const d = units(20 + 110 * easeOut(b)) * (0.6 + 0.4 * rand(seed * 3 + i));
+        const D = units(90) * pop * (1 - 0.5 * b);
+        this.fxSprite("flame", x + Math.cos(ang) * d, y + Math.sin(ang) * d, D, D, 0xffffff, 0.9 * (1 - b), 0, true);
+      }
+      this.fxSprite("glare", x, y, units(320) * pop, units(320) * pop, 0xffb35c, (1 - b) * 0.95, 0, true);
     }
   }
 
-  /** Flash: a white lens-flare sparkle, plus lines to every player it blinded. */
+  /** Flash: a blinding glare with lens-flare streaks, plus lines to every player it blinded. */
   private drawFlash(g: Graphics, s: ViewState, thrower: number, tick: number, x: number, y: number, age: number, units: (u: number) => number, inv: number) {
     const k = age / FLASH_FX_SECONDS;
     const fade = 1 - k;
@@ -610,18 +716,15 @@ export class MapRenderer {
       const strong = Math.min(1, e.duration / 2.5);
       g.moveTo(x, y).lineTo(vx, vy).stroke({ width: (1 + 1.5 * strong) * inv, color: 0xfff6c8, alpha: 0.75 * fade });
     }
-    if (age < 0.5) {
-      const kk = age / 0.5;
-      const len = units(260) * (1 - 0.5 * kk);
-      const w = 2.4 * inv * (1 - kk) + 0.6 * inv;
-      const a = 1 - kk;
-      g.moveTo(x - len, y).lineTo(x + len, y).moveTo(x, y - len).lineTo(x, y + len).stroke({ width: w, color: 0xffffff, alpha: a });
-      const d = len * 0.45;
-      g.moveTo(x - d, y - d).lineTo(x + d, y + d).moveTo(x + d, y - d).lineTo(x - d, y + d).stroke({ width: w * 0.7, color: 0xfff6c8, alpha: a * 0.8 });
-      g.circle(x, y, units(90) * (0.6 + 0.6 * kk)).fill({ color: 0xffffff, alpha: 0.35 * a });
-    }
-    g.circle(x, y, units(28) * (1 + k)).fill({ color: 0xffffff, alpha: 0.95 * fade });
-    g.poly([x, y - 6 * inv, x + 2 * inv, y, x, y + 6 * inv, x - 2 * inv, y]).fill({ color: 0xffffff, alpha: fade });
+    const pop = easeOut(Math.min(1, age / 0.08));
+    const glow = fade * fade;
+    this.fxSprite("glare", x, y, units(520) * pop, units(520) * pop, 0xffffff, 0.9 * glow, 0, true);
+    this.fxSprite("glare", x, y, units(150), units(150), 0xffffff, fade, 0, true);
+    const len = units(900) * pop * (1 - 0.35 * k);
+    this.fxSprite("streak", x, y, len, units(34), 0xffffff, 0.95 * glow, 0, true);
+    this.fxSprite("streak", x, y, len * 0.55, units(24), 0xfff2c4, 0.8 * glow, Math.PI / 2, true);
+    this.fxSprite("streak", x, y, len * 0.35, units(16), 0xcfe6ff, 0.5 * glow, Math.PI / 4, true);
+    this.fxSprite("streak", x, y, len * 0.35, units(16), 0xcfe6ff, 0.5 * glow, -Math.PI / 4, true);
   }
 
   private timerRing(g: Graphics, x: number, y: number, r: number, frac: number, color: number, alpha: number, inv: number) {
