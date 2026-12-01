@@ -21,6 +21,7 @@ const TRACK_FIELDS = {
   flags: Uint8Array,
   flash: Uint8Array,
   grenadePath: Float32Array,
+  place: Uint8Array,
 } as const;
 type TrackField = keyof typeof TRACK_FIELDS;
 const FIELD_NAMES = Object.keys(TRACK_FIELDS) as TrackField[];
@@ -37,6 +38,7 @@ export function encodeReplay(replay: Replay): ArrayBuffer {
     const refs: Record<string, ArrayRef> = {};
     for (const f of FIELD_NAMES) {
       const arr = r.tracks[f];
+      if (!arr) continue; // optional fields
       blobLen = align(blobLen, arr.BYTES_PER_ELEMENT === 1 ? 1 : 4);
       refs[f] = { o: blobLen, n: arr.length };
       chunks.push({ offset: blobLen, arr });
@@ -72,7 +74,8 @@ export function decodeReplay(buf: ArrayBuffer): Replay {
     const t = r.tracks as unknown as Record<string, ArrayRef | number>;
     const tracks: Record<string, unknown> = { firstTick: t.firstTick, sampleCount: t.sampleCount };
     for (const f of FIELD_NAMES) {
-      const ref = t[f] as ArrayRef;
+      const ref = t[f] as ArrayRef | undefined;
+      if (!ref) continue;
       tracks[f] = new TRACK_FIELDS[f](buf, blobStart + ref.o, ref.n);
     }
     return { ...r, tracks };

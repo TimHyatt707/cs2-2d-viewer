@@ -56,6 +56,7 @@ const TICK_PROPS = [
   "flash_duration",
   "name",
   "team_clan_name",
+  "last_place_name",
 ];
 
 const EVENTS = [
@@ -174,6 +175,21 @@ function assemble(
     return id;
   };
 
+  // Callout table.
+  const places = [""];
+  const placeIdx = new Map<string, number>([["", 0]]);
+  const placeId = (name: unknown) => {
+    const n = name == null ? "" : String(name);
+    let id = placeIdx.get(n);
+    if (id === undefined) {
+      id = places.length;
+      if (id > 255) return 0;
+      places.push(n);
+      placeIdx.set(n, id);
+    }
+    return id;
+  };
+
   const rounds = findRounds(events, lastTick);
   const allGrenades = buildGrenades(nadeCols, events, pidx);
 
@@ -181,6 +197,7 @@ function assemble(
   const HP = col<number>("health"), AR = col<number>("armor_value"), HELM = col<boolean>("has_helmet");
   const KIT = col<boolean>("has_defuser"), BAL = col<number>("balance"), WEP = col<string>("active_weapon_name");
   const ALIVE = col<boolean>("is_alive"), FLASH = col<number>("flash_duration"), CLAN = col<string>("team_clan_name");
+  const PLACE = col<string>("last_place_name");
 
   const outRounds: Round[] = rounds.map((r) => {
     const firstTick = Math.floor(r.startTick / stride) * stride;
@@ -201,6 +218,7 @@ function assemble(
       flags: new Uint8Array(n),
       flash: new Uint8Array(n),
       grenadePath: new Float32Array(0),
+      place: new Uint8Array(n),
     };
     let clanT = "";
     let clanCT = "";
@@ -220,6 +238,7 @@ function assemble(
           tracks.armor[k] = clamp(AR[i] ?? 0, 255);
           tracks.money[k] = clamp(BAL[i] ?? 0, 65535);
           tracks.weapon[k] = weaponId(WEP[i]);
+          tracks.place![k] = placeId(PLACE[i]);
           tracks.team[k] = team;
           tracks.flags[k] = (ALIVE[i] ? FLAG_ALIVE : 0) | (HELM[i] ? FLAG_HELMET : 0) | (KIT[i] ? FLAG_DEFUSER : 0);
           tracks.flash[k] = clamp(Math.round((FLASH[i] ?? 0) * 10), 255);
@@ -242,6 +261,7 @@ function assemble(
           tracks.yaw[k] = tracks.yaw[prev];
           tracks.money[k] = tracks.money[prev];
           tracks.team[k] = tracks.team[prev];
+          tracks.place![k] = tracks.place![prev];
           tracks.flags[k] = tracks.flags[prev] & ~FLAG_ALIVE;
         }
       }
@@ -290,6 +310,7 @@ function assemble(
     },
     players: finalPlayers,
     weapons,
+    places,
     rounds: outRounds,
   };
 }

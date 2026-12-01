@@ -64,3 +64,6 @@ export function RoundEndIcon({ reason, ...p }: { reason: string } & SVGProps<SVG
 export const Stats = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base(p)}><path d="M4 20V10h3.5v10H4Zm6.25 0V4h3.5v16h-3.5ZM16.5 20v-7H20v7h-3.5Z" /></svg>
 );
+export const Insight = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2Zm-3 17h6v1.5a1.5 1.5 0 0 1-1.5 1.5h-3A1.5 1.5 0 0 1 9 20.5V19Z" /></svg>
+);

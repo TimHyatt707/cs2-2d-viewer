@@ -40,6 +40,8 @@ export interface RoundTracks {
   flash: Uint8Array;
   /** Grenade flight paths for the round, packed x,y,z triples. See Grenade.pathOffset. */
   grenadePath: Float32Array;
+  /** Callout the player was in (index into `Replay.places`). Missing in replays parsed before callouts were added. */
+  place?: Uint8Array;
 }
 
 export type GrenadeKind = "smoke" | "flash" | "he" | "molotov" | "incendiary" | "decoy";
@@ -168,6 +170,8 @@ export interface Replay {
   players: PlayerInfo[];
   /** Weapon names; index 0 is "" (none). */
   weapons: string[];
+  /** Callout names from the map's nav mesh (e.g. "Banana"); index 0 is "" (unknown). */
+  places?: string[];
   rounds: Round[];
 }
 

@@ -9,11 +9,12 @@ import { TeamPanel } from "./TeamPanel";
 import { KillFeed } from "./KillFeed";
 import { DamageFeed } from "./DamageFeed";
 import { Legend } from "./Legend";
+import { Insights } from "./Insights";
 import { Timeline } from "./Timeline";
 import { Scoreboard } from "./Scoreboard";
 import { HeatmapFilters, HeatmapRounds } from "./HeatmapPanel";
 import { defaultHeatFilter, heatPoints, type HeatFilter } from "../heatmap";
-import { ArrowLeft, Keyboard, Stats } from "./icons";
+import { ArrowLeft, Insight, Keyboard, Stats } from "./icons";
 import "@fontsource/barlow-condensed/500.css";
 import "@fontsource/barlow-condensed/600.css";
 import "@fontsource/barlow-condensed/700.css";
@@ -45,6 +46,7 @@ export function ReplayViewer({ replay, title, onClose, actions }: ReplayViewerPr
   const [selected, setSelected] = useState(-1);
   const [board, setBoard] = useState(false);
   const [heatOn, setHeatOn] = useState(false);
+  const [insOn, setInsOn] = useState(false);
   const [heatFilter, setHeatFilter] = useState<HeatFilter>(defaultHeatFilter);
   const points = useMemo(() => (heatOn ? heatPoints(replay, heatFilter) : []), [heatOn, heatFilter, replay]);
   const [, refresh] = useReducer((n: number) => n + 1, 0);
@@ -94,6 +96,15 @@ export function ReplayViewer({ replay, title, onClose, actions }: ReplayViewerPr
           break;
         case "Tab":
           setBoard(true);
+          break;
+        case "i":
+        case "I":
+          clock.pause();
+          setInsOn((v) => !v);
+          break;
+        case "Escape":
+          setInsOn(false);
+          setBoard(false);
           break;
         case " ":
           clock.toggle();
@@ -205,6 +216,7 @@ export function ReplayViewer({ replay, title, onClose, actions }: ReplayViewerPr
           <div><kbd>↑</kbd><kbd>↓</kbd> speed</div>
           <div><kbd>,</kbd><kbd>.</kbd> step</div>
           <div><kbd>[</kbd><kbd>]</kbd> previous / next round</div>
+          <div><kbd>I</kbd> match insights</div>
           <div><kbd>Tab</kbd> player stats · <kbd>H</kbd> heatmap</div>
           <div>Scroll to zoom, drag to pan, double-click to reset</div>
         </div>
@@ -238,6 +250,9 @@ export function ReplayViewer({ replay, title, onClose, actions }: ReplayViewerPr
             <button className={`cs2v-dock-btn primary${board ? " on" : ""}`} onClick={() => setBoard((b) => !b)} title="Player stats (hold Tab)">
               <Stats /> Player stats <kbd>Tab</kbd>
             </button>
+            <button className="cs2v-dock-btn accent" onClick={() => (clock.pause(), setInsOn(true))} title="Match insights (I)">
+              <Insight /> Insights <kbd>I</kbd>
+            </button>
             <button className="cs2v-dock-btn" onClick={() => setHeatOn(true)} title="Kill and death heatmaps (H)">
               Heatmap
             </button>
@@ -245,6 +260,7 @@ export function ReplayViewer({ replay, title, onClose, actions }: ReplayViewerPr
           </Timeline>
         </>
       )}
+      {insOn && <Insights replay={replay} initial={selected >= 0 ? { kind: "player", player: selected } : undefined} onClose={() => setInsOn(false)} />}
       {board && <Scoreboard replay={replay} state={state} scoreT={scoreNow(state, TEAM_T)} scoreCT={scoreNow(state, TEAM_CT)} onClose={() => setBoard(false)} />}
       <div className="cs2v-credit">Radar © Valve</div>
     </div>

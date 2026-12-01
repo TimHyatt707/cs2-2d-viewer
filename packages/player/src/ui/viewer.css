@@ -295,3 +295,104 @@
 .cs2v-stats-btn svg { font-size: 18px; color: var(--ct); }
 .cs2v-stats-btn:hover, .cs2v-stats-btn.on { border-color: rgba(77, 163, 255, 0.6) !important; background: var(--glass-strong) !important; }
 @media (max-width: 1100px) { .cs2v-stats-btn { right: 16px; } }
+
+/* ---------- Match insights ---------- */
+.cs2v-dock-btn.accent { color: #fff !important; border-color: rgba(245, 165, 36, 0.55) !important; background: linear-gradient(180deg, rgba(245, 165, 36, 0.26), rgba(245, 165, 36, 0.1)) !important; box-shadow: 0 0 14px rgba(245, 165, 36, 0.18); }
+.cs2v-dock-btn.accent:hover { background: linear-gradient(180deg, rgba(245, 165, 36, 0.42), rgba(245, 165, 36, 0.2)) !important; }
+.cs2v-ins { position: absolute; inset: 0; z-index: 12; background: rgba(4, 6, 10, 0.6); backdrop-filter: blur(6px); animation: cs2v-fade 0.12s ease-out; overflow-y: auto; padding: 24px; }
+.cs2v-ins-panel { max-width: 1240px; margin: 0 auto; padding: 22px 24px 26px; border-radius: 20px; background: rgba(11, 14, 20, 0.92); border: 1px solid var(--edge-strong); box-shadow: 0 30px 90px rgba(0, 0, 0, 0.6); display: flex; flex-direction: column; gap: 16px; }
+.cs2v-ins-head { display: flex; justify-content: space-between; align-items: flex-start; }
+.cs2v-ins-title { font: 700 30px/1 var(--cond); letter-spacing: 0.06em; text-transform: uppercase; background: linear-gradient(90deg, #fff, #ffd28a); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.cs2v-ins-sub { margin-top: 6px; color: var(--muted); font: 600 13px/1 var(--cond); letter-spacing: 0.1em; text-transform: uppercase; }
+.cs2v-ins-close { width: 38px; height: 38px; border-radius: 10px !important; font-size: 24px !important; line-height: 1; color: var(--muted) !important; background: rgba(255, 255, 255, 0.05) !important; border: 1px solid var(--edge) !important; cursor: pointer; }
+.cs2v-ins-close:hover { color: #fff !important; }
+.cs2v-ins-scope { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.cs2v-ins-team { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px; border-radius: 12px; background: rgba(255, 255, 255, 0.025); border: 1px solid var(--edge); }
+.cs2v-ins-team button { display: inline-flex; align-items: baseline; gap: 6px; padding: 6px 11px !important; border-radius: 8px !important; border: 1px solid var(--edge) !important; background: rgba(255, 255, 255, 0.04) !important; color: var(--text) !important; font: 600 13px/1.1 var(--cond) !important; letter-spacing: 0.05em; cursor: pointer; }
+.cs2v-ins-team button:not(.p) { text-transform: uppercase; font-size: 14px !important; }
+.cs2v-ins-team button small { color: var(--muted); font-size: 10px; letter-spacing: 0.08em; }
+.cs2v-ins-team.a button:not(.p) { color: var(--t) !important; }
+.cs2v-ins-team.b button:not(.p) { color: var(--ct) !important; }
+.cs2v-ins-team button:hover { border-color: var(--edge-strong) !important; }
+.cs2v-ins-team.a button.on { background: rgba(245, 165, 36, 0.2) !important; border-color: rgba(245, 165, 36, 0.7) !important; }
+.cs2v-ins-team.b button.on { background: rgba(77, 163, 255, 0.2) !important; border-color: rgba(77, 163, 255, 0.7) !important; }
+.cs2v-ins-note { padding: 10px 14px; border-radius: 10px; background: rgba(255, 204, 0, 0.08); border: 1px solid rgba(255, 204, 0, 0.3); color: #ffe08a; font-size: 13px; }
+.cs2v-ins-tiles { display: grid; grid-template-columns: repeat(9, 1fr); gap: 8px; }
+.cs2v-ins-tiles > div { padding: 12px 10px; border-radius: 12px; background: linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.015)); border: 1px solid var(--edge); display: flex; flex-direction: column; gap: 6px; }
+.cs2v-ins-tiles b { font: 700 24px/1 var(--cond); }
+.cs2v-ins-tiles span { color: var(--muted); font: 600 11px/1 var(--cond); letter-spacing: 0.08em; text-transform: uppercase; }
+.cs2v-ins-tiles .good b { color: #4cd964; }
+.cs2v-ins-tiles .bad b { color: #ff6b5e; }
+.cs2v-ins-badges { display: flex; flex-wrap: wrap; gap: 8px; }
+.cs2v-ins-badge { display: inline-flex; align-items: center; gap: 7px; padding: 6px 12px 6px 8px; border-radius: 999px; background: linear-gradient(90deg, rgba(255, 196, 60, 0.18), rgba(255, 196, 60, 0.04)); border: 1px solid rgba(255, 196, 60, 0.35); font-size: 12px; }
+.cs2v-ins-badge svg { width: 15px; height: 15px; color: #ffc43c; }
+.cs2v-ins-badge b { font: 700 13px/1 var(--cond); letter-spacing: 0.06em; text-transform: uppercase; color: #ffdd8a; }
+.cs2v-ins-badge em { font-style: normal; color: var(--muted); }
+.cs2v-ins-grid { display: grid; grid-template-columns: 1.15fr 1fr; gap: 14px; }
+.cs2v-ins-grid.even { grid-template-columns: 1fr 1fr; }
+.cs2v-ins-card { padding: 14px 16px 16px; border-radius: 14px; background: rgba(255, 255, 255, 0.025); border: 1px solid var(--edge); min-width: 0; }
+.cs2v-ins-card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+.cs2v-ins-card h3 { margin: 0; font: 700 16px/1 var(--cond); letter-spacing: 0.1em; text-transform: uppercase; }
+.cs2v-ins-seg { display: flex; gap: 2px; padding: 2px; border-radius: 8px; background: rgba(255, 255, 255, 0.05); }
+.cs2v-ins-seg button { padding: 4px 9px !important; border-radius: 6px !important; border: 0 !important; background: transparent !important; color: var(--muted) !important; font: 600 12px/1 var(--cond) !important; letter-spacing: 0.06em; text-transform: uppercase; cursor: pointer; }
+.cs2v-ins-seg button.on { background: rgba(255, 255, 255, 0.12) !important; color: #fff !important; }
+.cs2v-ins-map { width: 100%; display: block; border-radius: 10px; background: #0a0d13; }
+.cs2v-ins-map image { filter: saturate(0.6) brightness(0.85); }
+.cs2v-ins-map .lbl text { font: 700 26px var(--cond); fill: #fff; paint-order: stroke; stroke: #05070a; stroke-width: 7px; stroke-linejoin: round; letter-spacing: 1px; }
+.cs2v-ins-map .lbl text.v { font-size: 24px; fill: #ffe9b0; }
+.cs2v-ins-findings { display: flex; flex-direction: column; gap: 8px; }
+.cs2v-ins-finding { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 10px; background: rgba(255, 255, 255, 0.03); border: 1px solid var(--edge); border-left: 3px solid var(--muted); }
+.cs2v-ins-finding b { font: 700 15px/1.15 var(--cond); letter-spacing: 0.04em; }
+.cs2v-ins-finding span { color: #c3cad6; font-size: 13px; line-height: 1.4; }
+.cs2v-ins-finding.good { border-left-color: #4cd964; }
+.cs2v-ins-finding.good b { color: #8ff0a4; }
+.cs2v-ins-finding.bad { border-left-color: #ff4d4d; }
+.cs2v-ins-finding.bad b { color: #ff9a90; }
+.cs2v-ins-finding.info { border-left-color: var(--ct); }
+.cs2v-ins-finding.info b { color: #9fcbff; }
+.cs2v-ins-empty { color: var(--muted); font-size: 13px; }
+.cs2v-ins-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.cs2v-ins-table th { text-align: right; color: var(--muted); font: 600 11px/1 var(--cond); letter-spacing: 0.08em; text-transform: uppercase; padding: 0 6px 8px; }
+.cs2v-ins-table th:first-child, .cs2v-ins-table td:first-child { text-align: left; }
+.cs2v-ins-table td { text-align: right; padding: 6px; border-top: 1px solid var(--edge); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cs2v-ins-table td.place { position: relative; width: 45%; }
+.cs2v-ins-table td.place i { position: absolute; left: 0; top: 4px; bottom: 4px; border-radius: 4px; opacity: 0.18; }
+.cs2v-ins-table td.place span { position: relative; padding-left: 6px; font-weight: 600; }
+.cs2v-ins-table td.bad { color: #ff7a6e; font-weight: 700; }
+.cs2v-ins-table tr.click { cursor: pointer; }
+.cs2v-ins-table tr.click:hover td { background: rgba(255, 255, 255, 0.04); }
+.cs2v-ins-table .cs2v-ins-nade { vertical-align: -2px; }
+.cs2v-ins-nade { width: 13px; height: 13px; }
+.cs2v-ins-nades { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin-bottom: 12px; }
+.cs2v-ins-nades > div { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 4px; border-radius: 10px; background: rgba(255, 255, 255, 0.03); border: 1px solid var(--edge); }
+.cs2v-ins-nades .cs2v-ins-nade { width: 16px; height: 16px; }
+.cs2v-ins-nades b { font: 700 20px/1 var(--cond); }
+.cs2v-ins-nades span { color: var(--muted); font: 600 10px/1 var(--cond); letter-spacing: 0.08em; text-transform: uppercase; }
+.cs2v-ins-label { margin: 12px 0 8px; color: var(--muted); font: 600 11px/1 var(--cond); letter-spacing: 0.1em; text-transform: uppercase; }
+.cs2v-ins-setups { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.cs2v-ins-setups .cs2v-ins-label { margin-top: 0; }
+.cs2v-ins-setup .row { display: flex; justify-content: space-between; padding: 5px 8px; margin-bottom: 4px; border-radius: 7px; background: rgba(255, 255, 255, 0.03); font-size: 13px; }
+.cs2v-ins-setup.t .row b { color: var(--t); }
+.cs2v-ins-setup.ct .row b { color: var(--ct); }
+.cs2v-ins-bars > div { display: grid; grid-template-columns: 120px 1fr 90px; align-items: center; gap: 10px; margin-bottom: 6px; font-size: 13px; }
+.cs2v-ins-bars i { height: 8px; border-radius: 4px; background: rgba(255, 255, 255, 0.06); overflow: hidden; }
+.cs2v-ins-bars em { display: block; height: 100%; border-radius: 4px; }
+.cs2v-ins-bars b { text-align: right; color: var(--muted); font-weight: 600; }
+.cs2v-ins-fact { margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: rgba(77, 163, 255, 0.08); border: 1px solid rgba(77, 163, 255, 0.25); font-size: 13px; }
+.cs2v-ins-sides { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.cs2v-ins-sides > div { padding: 12px; border-radius: 12px; border: 1px solid var(--edge); display: flex; flex-direction: column; gap: 6px; }
+.cs2v-ins-sides b { font: 700 26px/1 var(--cond); }
+.cs2v-ins-sides span { color: var(--muted); font: 600 11px/1 var(--cond); letter-spacing: 0.08em; text-transform: uppercase; }
+.cs2v-ins-sides .t { background: rgba(245, 165, 36, 0.08); }
+.cs2v-ins-sides .t b { color: var(--t); }
+.cs2v-ins-sides .ct { background: rgba(77, 163, 255, 0.08); }
+.cs2v-ins-sides .ct b { color: var(--ct); }
+@media (max-width: 1100px) {
+  .cs2v-ins { padding: 8px; }
+  .cs2v-ins-tiles { grid-template-columns: repeat(3, 1fr); }
+  .cs2v-ins-grid, .cs2v-ins-grid.even, .cs2v-ins-scope { grid-template-columns: 1fr; }
+}
+.cs2v-ins-team { align-items: center; align-content: flex-start; }
+.cs2v-ins-nade { display: inline-block; margin-right: 4px; }
+.cs2v-ins-nades .cs2v-ins-nade { margin-right: 0; }
+.cs2v-ins-gren { display: inline-flex; align-items: center; gap: 6px; } .cs2v-ins-gren .cs2v-ins-nade { margin: 0; flex: none; }
