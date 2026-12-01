@@ -86,6 +86,8 @@ export interface HurtEvent {
   damage: number;
   healthAfter: number;
   weapon: string;
+  /** "head", "chest", "stomach", "left_arm"... (absent in replays made before this was added). */
+  hitgroup?: string;
 }
 
 export interface ShotEvent {

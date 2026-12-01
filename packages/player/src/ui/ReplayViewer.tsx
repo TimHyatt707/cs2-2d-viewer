@@ -7,6 +7,7 @@ import { fmtLive, roundClock, sinceLive, viewStateAt } from "../state";
 import { useClockTick } from "./useClock";
 import { TeamPanel } from "./TeamPanel";
 import { KillFeed } from "./KillFeed";
+import { DamageFeed } from "./DamageFeed";
 import { Timeline } from "./Timeline";
 import { Scoreboard } from "./Scoreboard";
 import { HeatmapFilters, HeatmapRounds } from "./HeatmapPanel";
@@ -227,6 +228,7 @@ export function ReplayViewer({ replay, title, onClose, actions }: ReplayViewerPr
             <TeamPanel replay={replay} state={state} team={TEAM_CT} selected={selected} onSelect={setSelected} />
           </aside>
           <KillFeed replay={replay} state={state} />
+          <DamageFeed replay={replay} state={state} />
           <Timeline replay={replay} clock={clock} state={state} playing={clock.playing} speed={clock.speed} onChange={refresh}>
             <button className={`cs2v-dock-btn${board ? " on" : ""}`} onClick={() => setBoard((b) => !b)} title="Scoreboard (hold Tab)">
               Scoreboard

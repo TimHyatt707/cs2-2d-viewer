@@ -389,6 +389,7 @@ function roundEvents(events: GameEvent[], from: number, to: number, pidx: (sid: 
           damage: Number(e.dmg_health ?? 0),
           healthAfter: Number(e.health ?? 0),
           weapon: String(e.weapon ?? ""),
+          ...(e.hitgroup && e.hitgroup !== "generic" ? { hitgroup: String(e.hitgroup) } : {}),
         });
         break;
       case "player_blind":
