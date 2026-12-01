@@ -18,11 +18,16 @@ export function parseEvents(file: Uint8Array, events?: any[] | null, player_prop
  * { tick, grenade_type, grenade_entity_id, x, y, z, thrower_steamid, ... } as columns.
  */
 export function parseGrenades(file: Uint8Array): any;
+/**
+ * Unpacks a .dem.bz2 (Valve's match download format) inside the worker.
+ */
+export function decompressBz2(file: Uint8Array): Uint8Array;
 
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
 
 export interface InitOutput {
   readonly memory: WebAssembly.Memory;
+  readonly decompressBz2: (a: number, b: number) => [number, number, number, number];
   readonly parseEvents: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number, number];
   readonly parseGrenades: (a: number, b: number) => [number, number, number];
   readonly parseHeader: (a: number, b: number) => [number, number, number];
@@ -33,6 +38,7 @@ export interface InitOutput {
   readonly __externref_table_alloc: () => number;
   readonly __wbindgen_export_4: WebAssembly.Table;
   readonly __externref_table_dealloc: (a: number) => void;
+  readonly __wbindgen_free: (a: number, b: number, c: number) => void;
   readonly __wbindgen_start: () => void;
 }
 

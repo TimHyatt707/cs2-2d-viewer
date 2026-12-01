@@ -17,8 +17,8 @@ export async function readDemoFile(file: File): Promise<DemoFile> {
   }
   if (lower.endsWith(".gz")) return { name: name.slice(0, -3), bytes: toBuffer(gunzipSync(raw)) };
   if (lower.endsWith(".bz2")) {
-    const { decompress } = await import("./bz2");
-    return { name: name.slice(0, -4), bytes: toBuffer(decompress(raw)) };
+    if (!(raw[0] === 0x42 && raw[1] === 0x5a && raw[2] === 0x68)) throw new Error(`${name} isn't a valid .bz2 file.`);
+    return { name: name.slice(0, -4), bytes: raw.buffer, compression: "bz2" };
   }
   if (!isDemo(raw)) throw new Error(`${name} doesn't look like a CS2 demo.`);
   return { name, bytes: raw.buffer };

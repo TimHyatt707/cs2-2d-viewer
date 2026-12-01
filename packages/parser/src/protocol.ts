@@ -5,9 +5,11 @@ export interface WorkerRequest {
   demo: ArrayBuffer;
   source: string;
   parserRev: string;
+  /** Set when `demo` is still compressed; the worker unpacks it first. */
+  compression?: "bz2";
 }
 
 export type WorkerResponse =
-  | { id: number; kind: "stage"; stage: ParseStage }
+  | { id: number; kind: "stage"; stage: ParseStage | "unpacking" }
   | { id: number; kind: "done"; replay: ArrayBuffer }
   | { id: number; kind: "error"; message: string };

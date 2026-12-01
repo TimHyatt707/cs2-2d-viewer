@@ -4,6 +4,7 @@
  */
 export interface DemoFile {
   name: string;
-  /** Uncompressed .dem bytes. */
+  /** .dem bytes; still bzip2-compressed when `compression` is set (the parser worker unpacks it). */
   bytes: ArrayBuffer;
+  compression?: "bz2";
 }

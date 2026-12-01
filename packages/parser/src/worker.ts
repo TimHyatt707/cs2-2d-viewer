@@ -10,12 +10,17 @@ declare const self: DedicatedWorkerGlobalScope;
 let ready: Promise<unknown> | null = null;
 
 self.onmessage = async (ev: MessageEvent<WorkerRequest>) => {
-  const { id, demo, source, parserRev } = ev.data;
+  const { id, demo, source, parserRev, compression } = ev.data;
   const post = (msg: WorkerResponse, transfer: Transferable[] = []) => self.postMessage(msg, transfer);
   try {
     ready ??= init({ module_or_path: wasmUrl });
     await ready;
-    const replay = buildReplay(wasm as unknown as ParserWasm, new Uint8Array(demo), {
+    let bytes: Uint8Array = new Uint8Array(demo);
+    if (compression === "bz2") {
+      post({ id, kind: "stage", stage: "unpacking" });
+      bytes = wasm.decompressBz2(bytes);
+    }
+    const replay = buildReplay(wasm as unknown as ParserWasm, bytes, {
       source,
       parserRev,
       onStage: (stage) => post({ id, kind: "stage", stage }),

@@ -4,7 +4,7 @@ import type { WorkerRequest, WorkerResponse } from "./protocol";
 import parserRev from "../wasm/DEMOPARSER_REV?raw";
 
 export interface ParseProgress {
-  stage: ParseStage;
+  stage: ParseStage | "unpacking";
   elapsedMs: number;
 }
 
@@ -21,7 +21,12 @@ export class DemoParser {
     return this.worker;
   }
 
-  parse(demo: ArrayBuffer, source: string, onProgress?: (p: ParseProgress) => void): Promise<{ replay: Replay; bytes: ArrayBuffer }> {
+  parse(
+    demo: ArrayBuffer,
+    source: string,
+    onProgress?: (p: ParseProgress) => void,
+    compression?: "bz2",
+  ): Promise<{ replay: Replay; bytes: ArrayBuffer }> {
     const worker = this.getWorker();
     const id = this.nextId++;
     const start = performance.now();
@@ -48,7 +53,7 @@ export class DemoParser {
       };
       worker.addEventListener("message", onMessage);
       worker.addEventListener("error", onError);
-      const req: WorkerRequest = { id, demo, source, parserRev: parserRev.trim() };
+      const req: WorkerRequest = { id, demo, source, parserRev: parserRev.trim(), compression };
       worker.postMessage(req, [demo]);
     });
   }

@@ -139,3 +139,12 @@ pub fn parseGrenades(file: &[u8]) -> Result<JsValue, JsError> {
     let ser = serde_wasm_bindgen::Serializer::json_compatible();
     helper.serialize(&ser).map_err(err)
 }
+
+/// Unpacks a .dem.bz2 (Valve's match download format) inside the worker.
+#[wasm_bindgen]
+pub fn decompressBz2(file: &[u8]) -> Result<Vec<u8>, JsError> {
+    use std::io::Read;
+    let mut out = Vec::with_capacity(file.len() * 2);
+    bzip2_rs::DecoderReader::new(file).read_to_end(&mut out).map_err(err)?;
+    Ok(out)
+}

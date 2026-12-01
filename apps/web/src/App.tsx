@@ -12,10 +12,11 @@ import { ACCEPT, DEFAULT_DEMO_FOLDER, pickFromDataTransfer, readDemoFile } from 
 type Status =
   | { kind: "idle" }
   | { kind: "reading"; name: string }
-  | { kind: "parsing"; name: string; progress: ParseProgress | null; sizeMb: number }
+  | { kind: "parsing"; name: string; progress: ParseProgress | null; sizeMb: number; compressed?: boolean }
   | { kind: "error"; message: string };
 
 const STAGE_TEXT: Record<string, string> = {
+  unpacking: "Unpacking the .bz2 file",
   header: "Reading header",
   positions: "Reading player positions",
   events: "Reading kills, rounds and bomb events",
@@ -78,11 +79,15 @@ export function App() {
         setStatus({ kind: "reading", name: file.name });
         const demo = await readDemoFile(file);
         const sizeMb = demo.bytes.byteLength / 1e6;
-        setStatus({ kind: "parsing", name: demo.name, progress: null, sizeMb });
+        const compressed = !!demo.compression;
+        setStatus({ kind: "parsing", name: demo.name, progress: null, sizeMb, compressed });
         parser.current ??= new DemoParser();
         const t0 = performance.now();
-        const { replay, bytes } = await parser.current.parse(demo.bytes, demo.name, (progress) =>
-          setStatus({ kind: "parsing", name: demo.name, progress, sizeMb }),
+        const { replay, bytes } = await parser.current.parse(
+          demo.bytes,
+          demo.name,
+          (progress) => setStatus({ kind: "parsing", name: demo.name, progress, sizeMb, compressed }),
+          demo.compression,
         );
         console.info(`Parsed ${demo.name} (${sizeMb.toFixed(0)} MB) in ${((performance.now() - t0) / 1000).toFixed(1)} s`);
         show(replay, demo.name);
@@ -185,7 +190,7 @@ export function App() {
   }
 
   const busy = status.kind === "reading" || status.kind === "parsing";
-  const stages = ["header", "positions", "events", "grenades", "building"];
+  const stages = ["unpacking", "header", "positions", "events", "grenades", "building"].filter((s) => s !== "unpacking" || (status.kind === "parsing" && status.compressed));
   const stageIdx = status.kind === "parsing" && status.progress ? stages.indexOf(status.progress.stage) : -1;
   return (
     <div
@@ -368,7 +373,7 @@ function ago(ms: number): string {
 }
 
 const MAPS = ["de_mirage", "de_inferno", "de_dust2", "de_nuke", "de_ancient", "de_anubis", "de_train", "de_overpass", "de_vertigo"];
-const STAGE_SHORT: Record<string, string> = { header: "Header", positions: "Positions", events: "Events", grenades: "Grenades", building: "Replay" };
+const STAGE_SHORT: Record<string, string> = { unpacking: "Unzip", header: "Header", positions: "Positions", events: "Events", grenades: "Grenades", building: "Replay" };
 
 function CopyPath({ path }: { path: string }) {
   const [copied, setCopied] = useState(false);
