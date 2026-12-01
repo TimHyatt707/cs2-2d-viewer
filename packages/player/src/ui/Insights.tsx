@@ -1,6 +1,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { RADAR_SIZE, isLowerLevel, worldToRadar, type Replay } from "@cs2v/replay-format";
 import { getMap, prettyMapName } from "@cs2v/map-data";
+import { GameIcon } from "./GameIcon";
 import { insightsFor, placeCenters, prettyPlace, teamsForInsights, type Insights as Data, type NadeType, type PlaceStat, type Scope } from "../insights";
 
 type MapMode = "kills" | "deaths" | "util" | "time";
@@ -116,7 +117,7 @@ export function Insights({ replay, initial, onClose }: Props) {
             <div className="cs2v-ins-nades">
               {(["he", "fire", "flash", "smoke"] as NadeType[]).map((t) => (
                 <div key={t}>
-                  <NadeIcon type={t} />
+                  <NadeIcon type={t} size={20} />
                   <b>{ins.thrown[t]}</b>
                   <span>{NADE_LABEL[t]}</span>
                 </div>
@@ -313,13 +314,15 @@ function PlaceMap({ replay, places, mode }: { replay: Replay; places: PlaceStat[
   );
 }
 
-function NadeIcon({ type }: { type: NadeType }) {
-  const shape =
-    type === "he" ? <polygon points="12,2 14.6,8.6 21.5,7.6 17,13 20.5,19 13.8,17.4 12,22 10.2,17.4 3.5,19 7,13 2.5,7.6 9.4,8.6" fill="#ff3b30" /> :
-    type === "flash" ? <polygon points="12,1 18,12 12,23 6,12" fill="#fffbe6" /> :
-    type === "fire" ? <path d="M12 1 C21 11 20 14 19 16 A7 7 0 0 1 5 16 C4 14 3 11 12 1 Z" fill="#ff8a1f" /> :
-    <><circle cx="12" cy="12" r="9" fill="#8c96a3" /><circle cx="12" cy="12" r="4" fill="#e9eef4" /></>;
-  return <svg className="cs2v-ins-nade" viewBox="0 0 24 24" aria-hidden>{shape}</svg>;
+const NADE_GAME_ICON: Record<NadeType, [string, string]> = { he: ["hegrenade", "#ff3b30"], fire: ["molotov", "#ff8a1f"], flash: ["flashbang", "#ffffff"], smoke: ["smokegrenade", "#dfe5ec"] };
+
+function NadeIcon({ type, size = 15 }: { type: NadeType; size?: number }) {
+  const [name, color] = NADE_GAME_ICON[type];
+  return (
+    <span className="cs2v-ins-nade" style={{ color }}>
+      <GameIcon name={name} size={size} />
+    </span>
+  );
 }
 
 function Star() {

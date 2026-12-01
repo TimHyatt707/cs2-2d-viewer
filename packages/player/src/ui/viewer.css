@@ -419,3 +419,6 @@
 .cs2v-stats-btn svg { font-size: 20px; }
 .cs2v-help { width: 48px; height: 48px; }
 .cs2v-stats-btn { right: 72px; }
+.cs2v-legend-badge { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid; background: #0a0d12; }
+.cs2v-ins-nade { display: inline-flex; width: auto; height: auto; align-items: center; justify-content: center; }
+.cs2v-ins-nades .cs2v-ins-nade { width: auto; height: 22px; }

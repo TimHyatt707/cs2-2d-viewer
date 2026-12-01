@@ -3,6 +3,7 @@ import { FLAG_ALIVE, RADAR_SIZE, TEAM_CT, isLowerLevel, worldToRadar, type Repla
 import type { MapInfo } from "@cs2v/map-data";
 import type { ViewState } from "./state";
 import { renderHeatCanvas, type HeatKind, type HeatPoint } from "./heatmap";
+import { iconUrl } from "./ui/GameIcon";
 
 export const COLORS = {
   t: 0xf5a524,
@@ -21,6 +22,17 @@ const NADE_COLORS: Record<string, number> = {
   incendiary: 0xff8a1f,
   decoy: 0x9aa4b5,
 };
+
+/** Game icon per grenade kind, drawn on the map while it's in the air. */
+const NADE_ICON: Record<string, string> = {
+  he: "hegrenade",
+  flash: "flashbang",
+  smoke: "smokegrenade",
+  molotov: "molotov",
+  incendiary: "incgrenade",
+  decoy: "decoy",
+};
+const ICON_NAMES = [...Object.values(NADE_ICON), "c4"];
 
 const DOT = 9;
 const CONE_LEN = 54;
@@ -46,6 +58,11 @@ export class MapRenderer {
   private fx = new Graphics();
   private dots = new Graphics();
   private labelLayer = new Container();
+  private iconLayer = new Container();
+  private topLayer = new Container();
+  private iconTex = new Map<string, Texture>();
+  private sprites: Sprite[] = [];
+  private spritesUsed = 0;
   private labels: Text[] = [];
   private heatSprite = new Sprite();
   private heat: { points: HeatPoint[]; kind: HeatKind; lines: boolean } | null = null;
@@ -82,11 +99,66 @@ export class MapRenderer {
       return;
     }
     this.host.appendChild(this.app.canvas);
-    this.world.addChild(this.radarLayer, this.heatSprite, this.fx, this.dots, this.labelLayer);
+    this.world.addChild(this.radarLayer, this.heatSprite, this.fx, this.iconLayer, this.dots, this.topLayer, this.labelLayer);
+    await this.loadIcons();
     this.app.stage.addChild(this.world);
     this.app.ticker.stop(); // we render on the playback clock instead
     this.bindCamera();
     new ResizeObserver(() => this.fit()).observe(this.host);
+  }
+
+  /** Rasterises the game's SVG icons once, white, so sprites can tint them. */
+  private async loadIcons() {
+    await Promise.all(
+      ICON_NAMES.map(async (name) => {
+        const url = iconUrl(name);
+        if (!url) return;
+        try {
+          const img = new Image();
+          img.src = url;
+          await img.decode();
+          const h = 96;
+          const w = Math.max(1, Math.round((img.naturalWidth / Math.max(1, img.naturalHeight)) * h));
+          const c = document.createElement("canvas");
+          c.width = w + 8;
+          c.height = h + 8;
+          c.getContext("2d")!.drawImage(img, 4, 4, w, h);
+          this.iconTex.set(name, Texture.from(c));
+        } catch {
+          // Missing icon: the shape fallback is drawn instead.
+        }
+      }),
+    );
+  }
+
+  /** Places a tinted icon sprite of height `h` (world units) centred on x, y. Returns false if unavailable. */
+  private icon(layer: Container, name: string, x: number, y: number, h: number, tint: number, alpha = 1, rot = 0): boolean {
+    const tex = this.iconTex.get(name);
+    if (!tex) return false;
+    let sp = this.sprites[this.spritesUsed];
+    if (!sp) {
+      sp = new Sprite();
+      sp.anchor.set(0.5);
+      this.sprites.push(sp);
+    }
+    this.spritesUsed++;
+    if (sp.parent !== layer) layer.addChild(sp);
+    sp.texture = tex;
+    sp.visible = true;
+    sp.tint = tint;
+    sp.alpha = alpha;
+    sp.rotation = rot;
+    sp.scale.set(h / (tex.height - 8));
+    sp.position.set(x, y);
+    return true;
+  }
+
+  private beginIcons() {
+    this.spritesUsed = 0;
+  }
+
+  private endIcons() {
+    for (let i = this.spritesUsed; i < this.sprites.length; i++) this.sprites[i].visible = false;
   }
 
   async setMap(map: MapInfo, replay?: Replay) {
@@ -218,6 +290,8 @@ export class MapRenderer {
     const fx = this.fx.clear();
     const dots = this.dots.clear();
     for (const l of this.labels) l.visible = false;
+    this.beginIcons();
+    this.endIcons();
     for (const p of h.points) {
       const [x, y] = this.toScreen(...p.pos);
       const c = p.side === TEAM_CT ? COLORS.ct : COLORS.t;
@@ -241,6 +315,7 @@ export class MapRenderer {
     const inv = 1 / this.zoom; // keep markers a constant size on screen while zooming
     const fx = this.fx.clear();
     const dots = this.dots.clear();
+    this.beginIcons();
     const P = replay.players.length;
 
     // Deaths this round.
@@ -279,13 +354,18 @@ export class MapRenderer {
     const b = s.bomb;
     if (b && b.kind !== "carried") {
       const [x, y] = this.toScreen(...b.pos);
-      const r = 6 * inv;
+      const r = 9 * inv;
       const color = b.kind === "defused" ? COLORS.ct : COLORS.bomb;
+      const faded = b.kind === "exploded" ? 0.45 : 1;
       if (b.kind === "planted") {
         const pulse = 0.5 + 0.5 * Math.sin(s.tick / 8);
-        fx.circle(x, y, r * (1.8 + pulse)).stroke({ width: 1.5 * inv, color, alpha: 0.6 });
+        fx.circle(x, y, r * (1.5 + pulse)).stroke({ width: 2 * inv, color, alpha: 0.65 });
+        fx.circle(x, y, r * 1.25).fill({ color, alpha: 0.18 + 0.12 * pulse });
       }
-      fx.rect(x - r, y - r * 0.7, r * 2, r * 1.4).fill({ color, alpha: b.kind === "exploded" ? 0.4 : 1 }).stroke({ width: 1 * inv, color: 0x000000 });
+      fx.circle(x, y, r).fill({ color: 0x0a0d12, alpha: 0.9 * faded }).stroke({ width: 2 * inv, color, alpha: faded });
+      if (!this.icon(this.iconLayer, "c4", x, y, r * 1.2, b.kind === "dropped" ? 0xffffff : color, faded)) {
+        fx.rect(x - r * 0.6, y - r * 0.45, r * 1.2, r * 0.9).fill({ color, alpha: faded });
+      }
     }
 
     // Players.
@@ -352,8 +432,9 @@ export class MapRenderer {
       }
       if (f.index === this.selected) dots.circle(x, y, r + 7 * inv).stroke({ width: 2 * inv, color: COLORS.selected });
       if (s.bomb?.kind === "carried" && s.bomb.player === f.index) {
-        const bx = x + r * 0.55, by = y + r * 0.35, bw = r * 1.15, bh = r * 0.85;
-        dots.roundRect(bx, by, bw, bh, 1.5 * inv).fill({ color: COLORS.bomb }).stroke({ width: 1.2 * inv, color: 0x07090d });
+        const bx = x + r * 1.1, by = y + r * 0.9, br = r * 0.75;
+        dots.circle(bx, by, br).fill({ color: 0x0a0d12 }).stroke({ width: 1.4 * inv, color: COLORS.bomb });
+        if (!this.icon(this.topLayer, "c4", bx, by, br * 1.25, COLORS.bomb)) dots.circle(bx, by, br * 0.5).fill({ color: COLORS.bomb });
       }
       const label = this.labels[f.index];
       label.visible = true;
@@ -363,6 +444,7 @@ export class MapRenderer {
       label.position.set(x, y + r + 5 * inv);
     }
 
+    this.endIcons();
     this.app.render();
   }
 
@@ -416,8 +498,18 @@ export class MapRenderer {
     }
   }
 
-  /** A small, distinct shape per grenade type, used while it's in the air. */
+  /** The game's icon for the grenade on a dark badge ringed in its colour; shapes if icons failed to load. */
   private nadeIcon(g: Graphics, kind: string, x: number, y: number, inv: number) {
+    const c = NADE_COLORS[kind];
+    const r = 10 * inv;
+    g.circle(x, y, r).fill({ color: 0x0a0d12, alpha: 0.88 }).stroke({ width: 1.6 * inv, color: c });
+    const tint = kind === "smoke" ? 0xdfe5ec : kind === "flash" ? 0xffffff : c;
+    if (this.icon(this.iconLayer, NADE_ICON[kind] ?? "decoy", x, y, r * 1.35, tint)) return;
+    this.nadeShape(g, kind, x, y, inv);
+  }
+
+  /** Fallback shapes per grenade type. */
+  private nadeShape(g: Graphics, kind: string, x: number, y: number, inv: number) {
     const s = 4.6 * inv;
     const edge = { width: 1.2 * inv, color: 0x05070a, alpha: 0.9 };
     const c = NADE_COLORS[kind];

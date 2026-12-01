@@ -69,3 +69,8 @@ export function iconForWeaponCode(code: string): string | null {
   if (/knife|bayonet/.test(c)) return "knife";
   return null;
 }
+
+/** URL of a game icon, for the map renderer. */
+export function iconUrl(name: string): string | undefined {
+  return urls[`../../icons/${name}.svg`];
+}
