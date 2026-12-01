@@ -1,6 +1,6 @@
 import { FLAG_ALIVE, TEAM_CT, type HurtEvent, type Replay } from "@cs2v/replay-format";
 import type { ViewState } from "../state";
-import { weaponLabel } from "./weapons";
+import { eventWeapon, weaponLabel } from "./weapons";
 
 const SHOW_SECONDS = 4;
 const MAX_ROWS = 7;
@@ -48,7 +48,7 @@ export function DamageFeed({ replay, state }: { replay: Replay; state: ViewState
           <div key={`${e.tick}-${e.victim}-${i}`} className={`cs2v-dmg${lethal ? " lethal" : ""}`} style={{ opacity: age > SHOW_SECONDS - 1 ? SHOW_SECONDS - age : 1 }}>
             {world ? <span className="cs2v-dmg-src">{e.weapon === "world" ? "World" : "Fall"}</span> : self ? <span className="cs2v-dmg-src">Self</span> : <span className={cls(e.attacker)}>{name(e.attacker)}</span>}
             <span className="cs2v-dmg-w">
-              {weaponLabel(e.weapon)}
+              {weaponLabel(eventWeapon(replay, state.round, e.attacker, e.tick, e.weapon))}
               {e.hitgroup && HIT[e.hitgroup] ? ` · ${HIT[e.hitgroup]}` : ""}
             </span>
             <span className={cls(e.victim)}>{name(e.victim)}</span>

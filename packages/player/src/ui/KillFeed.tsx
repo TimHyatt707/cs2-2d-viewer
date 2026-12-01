@@ -1,6 +1,6 @@
 import { TEAM_CT, type Replay } from "@cs2v/replay-format";
 import type { ViewState } from "../state";
-import { weaponLabel } from "./weapons";
+import { eventWeapon, weaponLabel } from "./weapons";
 import { Headshot } from "./icons";
 import { fmtLive, sinceLive } from "../state";
 
@@ -28,7 +28,7 @@ export function KillFeed({ replay, state }: { replay: Replay; state: ViewState }
             )}
             <span className="cs2v-kw">
               {k.attackerBlind && <em title="Attacker was blind">blind</em>}
-              {weaponLabel(k.weapon)}
+              {weaponLabel(eventWeapon(replay, state.round, k.attacker, k.tick, k.weapon))}
               {k.noscope && <em title="No-scope">noscope</em>}
               {k.throughSmoke && <em title="Through smoke">smoke</em>}
               {k.wallbang && <em title="Wallbang">wall</em>}
