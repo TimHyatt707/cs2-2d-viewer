@@ -61,3 +61,6 @@ export function RoundEndIcon({ reason, ...p }: { reason: string } & SVGProps<SVG
   if (reason === "time_ran_out" || reason === "target_saved") return <Clock {...p} />;
   return <Skull {...p} />;
 }
+export const Stats = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}><path d="M4 20V10h3.5v10H4Zm6.25 0V4h3.5v16h-3.5ZM16.5 20v-7H20v7h-3.5Z" /></svg>
+);

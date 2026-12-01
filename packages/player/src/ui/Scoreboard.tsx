@@ -54,7 +54,7 @@ export function Scoreboard({ replay, state, scoreT, scoreCT, onClose }: { replay
     <div className="cs2v-sbd" onClick={onClose}>
       <div className="cs2v-sbd-card" onClick={(e) => e.stopPropagation()}>
         <div className="cs2v-sbd-title">
-          Scoreboard <span>after {Math.max(0, state.roundIndex + (r.endTick >= 0 && state.tick >= r.endTick ? 1 : 0))} rounds · hold Tab</span>
+          Player stats <span>after {Math.max(0, state.roundIndex + (r.endTick >= 0 && state.tick >= r.endTick ? 1 : 0))} rounds · click anywhere to close</span>
         </div>
         <table>
           {section(TEAM_T)}

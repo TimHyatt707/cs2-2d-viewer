@@ -13,7 +13,7 @@ import { Timeline } from "./Timeline";
 import { Scoreboard } from "./Scoreboard";
 import { HeatmapFilters, HeatmapRounds } from "./HeatmapPanel";
 import { defaultHeatFilter, heatPoints, type HeatFilter } from "../heatmap";
-import { ArrowLeft, Keyboard } from "./icons";
+import { ArrowLeft, Keyboard, Stats } from "./icons";
 import "@fontsource/barlow-condensed/500.css";
 import "@fontsource/barlow-condensed/600.css";
 import "@fontsource/barlow-condensed/700.css";
@@ -205,7 +205,7 @@ export function ReplayViewer({ replay, title, onClose, actions }: ReplayViewerPr
           <div><kbd>↑</kbd><kbd>↓</kbd> speed</div>
           <div><kbd>,</kbd><kbd>.</kbd> step</div>
           <div><kbd>[</kbd><kbd>]</kbd> previous / next round</div>
-          <div><kbd>Tab</kbd> scoreboard · <kbd>H</kbd> heatmap</div>
+          <div><kbd>Tab</kbd> player stats · <kbd>H</kbd> heatmap</div>
           <div>Scroll to zoom, drag to pan, double-click to reset</div>
         </div>
       </div>
@@ -228,12 +228,15 @@ export function ReplayViewer({ replay, title, onClose, actions }: ReplayViewerPr
           <aside className="cs2v-side right">
             <TeamPanel replay={replay} state={state} team={TEAM_CT} selected={selected} onSelect={setSelected} />
           </aside>
+          <button className={`cs2v-stats-btn${board ? " on" : ""}`} onClick={() => setBoard((b) => !b)} title="Player stats (hold Tab)">
+            <Stats /> Player stats
+          </button>
           <KillFeed replay={replay} state={state} />
           <DamageFeed replay={replay} state={state} />
           <Legend />
           <Timeline replay={replay} clock={clock} state={state} playing={clock.playing} speed={clock.speed} onChange={refresh}>
-            <button className={`cs2v-dock-btn${board ? " on" : ""}`} onClick={() => setBoard((b) => !b)} title="Scoreboard (hold Tab)">
-              Scoreboard
+            <button className={`cs2v-dock-btn primary${board ? " on" : ""}`} onClick={() => setBoard((b) => !b)} title="Player stats (hold Tab)">
+              <Stats /> Player stats <kbd>Tab</kbd>
             </button>
             <button className="cs2v-dock-btn" onClick={() => setHeatOn(true)} title="Kill and death heatmaps (H)">
               Heatmap
