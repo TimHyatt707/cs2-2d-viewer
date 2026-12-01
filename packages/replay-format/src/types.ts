@@ -140,6 +140,8 @@ export interface RoundInfo {
   /** Team names shown in the game (empty in matchmaking). */
   clanT: string;
   clanCT: string;
+  /** Each player's equipment value once buying is done (by player index; 0 = not playing). Missing in older replays. */
+  equip?: number[];
 }
 
 export interface Round extends RoundInfo {

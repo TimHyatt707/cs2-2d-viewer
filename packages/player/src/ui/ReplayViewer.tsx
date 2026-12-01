@@ -10,6 +10,7 @@ import { KillFeed } from "./KillFeed";
 import { DamageFeed } from "./DamageFeed";
 import { Legend } from "./Legend";
 import { Insights } from "./Insights";
+import { EconomyChart } from "./EconomyChart";
 import { Timeline } from "./Timeline";
 import { Scoreboard } from "./Scoreboard";
 import { HeatmapFilters, HeatmapRounds } from "./HeatmapPanel";
@@ -47,6 +48,7 @@ export function ReplayViewer({ replay, title, onClose, actions }: ReplayViewerPr
   const [board, setBoard] = useState(false);
   const [heatOn, setHeatOn] = useState(false);
   const [insOn, setInsOn] = useState(false);
+  const [ecoOn, setEcoOn] = useState(false);
   const [heatFilter, setHeatFilter] = useState<HeatFilter>(defaultHeatFilter);
   const points = useMemo(() => (heatOn ? heatPoints(replay, heatFilter) : []), [heatOn, heatFilter, replay]);
   const [, refresh] = useReducer((n: number) => n + 1, 0);
@@ -102,7 +104,12 @@ export function ReplayViewer({ replay, title, onClose, actions }: ReplayViewerPr
           clock.pause();
           setInsOn((v) => !v);
           break;
+        case "e":
+        case "E":
+          setEcoOn((v) => !v);
+          break;
         case "Escape":
+          setEcoOn(false);
           setInsOn(false);
           setBoard(false);
           break;
@@ -217,6 +224,7 @@ export function ReplayViewer({ replay, title, onClose, actions }: ReplayViewerPr
           <div><kbd>,</kbd><kbd>.</kbd> step</div>
           <div><kbd>[</kbd><kbd>]</kbd> previous / next round</div>
           <div><kbd>I</kbd> match insights</div>
+          <div><kbd>E</kbd> economy</div>
           <div><kbd>Tab</kbd> player stats · <kbd>H</kbd> heatmap</div>
           <div>Scroll to zoom, drag to pan, double-click to reset</div>
         </div>
@@ -246,12 +254,28 @@ export function ReplayViewer({ replay, title, onClose, actions }: ReplayViewerPr
           <KillFeed replay={replay} state={state} />
           <DamageFeed replay={replay} state={state} />
           <Legend />
+          {ecoOn && (
+            <div className="cs2v-eco-pop">
+              <EconomyChart
+                replay={replay}
+                current={state.roundIndex}
+                compact
+                onPick={(i) => {
+                  clock.seek(replay.rounds[i].freezeEndTick - 3 * replay.meta.tickRate);
+                  refresh();
+                }}
+              />
+            </div>
+          )}
           <Timeline replay={replay} clock={clock} state={state} playing={clock.playing} speed={clock.speed} onChange={refresh}>
             <button className={`cs2v-dock-btn primary${board ? " on" : ""}`} onClick={() => setBoard((b) => !b)} title="Player stats (hold Tab)">
               <Stats /> Player stats <kbd>Tab</kbd>
             </button>
             <button className="cs2v-dock-btn accent" onClick={() => (clock.pause(), setInsOn(true))} title="Match insights (I)">
               <Insight /> Insights <kbd>I</kbd>
+            </button>
+            <button className={`cs2v-dock-btn${ecoOn ? " on" : ""}`} onClick={() => setEcoOn((v) => !v)} title="Economy per round (E)">
+              Economy
             </button>
             <button className="cs2v-dock-btn" onClick={() => setHeatOn(true)} title="Kill and death heatmaps (H)">
               Heatmap

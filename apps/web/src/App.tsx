@@ -73,7 +73,7 @@ export function App() {
             const bytes = new Uint8Array(cached.data);
             const r = decodeReplay(bytes[0] === 0x1f && bytes[1] === 0x8b ? await gunzip(cached.data) : cached.data);
             // Replays cached before callouts were added get parsed again, since we have the file.
-            if (!r.places) throw new Error("no callouts");
+            if (!r.places || !r.rounds.some((x) => x.equip)) throw new Error("older replay");
             show(r, cached.name);
             return;
           } catch {

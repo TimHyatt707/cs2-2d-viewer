@@ -603,7 +603,13 @@ export class MapRenderer {
 
       // Flight: trail plus the grenade icon. The trail lingers briefly after it lands.
       const flightEnd = n.pathStartTick + (n.pathCount - 1) * n.pathStride;
-      const linger = detonated ? 1 - (t - Math.max(flightEnd, n.detonateTick)) / 64 : 1;
+      // Grenades that never went off (a molotov that fizzled mid-air, a nade still flying when the
+      // round ended) fade out once their flight is over instead of staying on the map.
+      const linger = detonated
+        ? 1 - (t - Math.max(flightEnd, n.detonateTick)) / 64
+        : t > flightEnd
+          ? 1 - (t - flightEnd) / 64
+          : 1;
       if (linger <= 0 || n.pathCount < 2) continue;
       const upto = Math.min(n.pathCount - 1, Math.floor((t - n.pathStartTick) / n.pathStride));
       const o = n.pathOffset * 3;
@@ -614,7 +620,8 @@ export class MapRenderer {
         g.lineTo(px, py);
       }
       g.stroke({ width: 1.4 * inv, color, alpha: 0.55 * linger });
-      if (!detonated || t <= flightEnd) this.nadeIcon(g, n.kind, px, py, inv);
+      if (t <= flightEnd) this.nadeIcon(g, n.kind, px, py, inv);
+      else if (!detonated) this.fxSprite("smoke0", px, py, 22 * inv, 22 * inv, 0x9aa4b5, 0.6 * linger, 0); // fizzle puff
     }
   }
 

@@ -425,3 +425,44 @@
 .cs2v-card-num { flex: none; display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--c); color: #0a0d12; font: 700 13px/1 var(--cond); box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.18), 0 0 0 1px rgba(255, 255, 255, 0.25); }
 .cs2v-card.dead .cs2v-card-num { background: #3a404b; color: #8b95a7; }
 .cs2v-team.ct .cs2v-card-top { flex-direction: row-reverse; }
+
+/* ---------- Economy chart ---------- */
+.cs2v-eco { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; gap: 8px 12px; }
+.cs2v-eco-names { display: flex; flex-direction: column; justify-content: space-around; padding-bottom: 18px; font: 600 12px/1.1 var(--cond); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); max-width: 90px; }
+.cs2v-eco-names span:first-child { color: var(--t); }
+.cs2v-eco-names span:last-child { color: var(--ct); }
+.cs2v-eco-plot { position: relative; display: flex; gap: 2px; height: 200px; }
+.cs2v-eco.compact .cs2v-eco-plot { height: 120px; }
+.cs2v-eco-col { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 0 !important; border: 0 !important; background: transparent !important; cursor: pointer; border-radius: 4px !important; }
+.cs2v-eco-col.hover, .cs2v-eco-col:focus-visible { background: rgba(255, 255, 255, 0.05) !important; outline: none; }
+.cs2v-eco-col.current { background: rgba(255, 255, 255, 0.08) !important; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.25); }
+.cs2v-eco-col.half::before { content: ""; position: absolute; left: -2px; top: 0; bottom: 18px; border-left: 1px dashed rgba(255, 255, 255, 0.25); }
+.cs2v-eco-half { flex: 1; display: flex; padding: 0 18%; }
+.cs2v-eco-half.top { align-items: flex-end; border-bottom: 1px solid rgba(255, 255, 255, 0.18); }
+.cs2v-eco-half.bottom { align-items: flex-start; }
+.cs2v-eco-bar { position: relative; width: 100%; min-height: 2px; opacity: 0.38; display: flex; justify-content: center; }
+.cs2v-eco-bar.won { opacity: 1; }
+.cs2v-eco-bar.t { background: var(--t); }
+.cs2v-eco-bar.ct { background: var(--ct); }
+.cs2v-eco-bar.up { border-radius: 4px 4px 0 0; margin-bottom: 1px; align-items: flex-start; }
+.cs2v-eco-bar.down { border-radius: 0 0 4px 4px; margin-top: 1px; align-items: flex-end; }
+.cs2v-eco-bar span { padding: 3px 0; font: 700 10px/1 var(--cond); color: #0a0d12; writing-mode: vertical-rl; transform: rotate(180deg); }
+.cs2v-eco-num { height: 18px; display: grid; place-items: center; font: 600 11px/1 var(--cond); font-style: normal; color: var(--muted); }
+.cs2v-eco-col.current .cs2v-eco-num { color: #fff; }
+.cs2v-eco-tip { position: absolute; bottom: calc(100% + 8px); transform: translateX(-50%); z-index: 5; min-width: 220px; padding: 10px 12px; border-radius: 10px; background: var(--glass-strong); border: 1px solid var(--edge-strong); box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5); pointer-events: none; display: flex; flex-direction: column; gap: 6px; font-size: 12px; backdrop-filter: blur(14px); }
+.cs2v-eco-tip b { font: 700 14px/1 var(--cond); letter-spacing: 0.06em; text-transform: uppercase; }
+.cs2v-eco-tip em { font-style: normal; color: var(--muted); }
+.cs2v-eco-tip .row { display: flex; flex-direction: column; gap: 2px; padding-left: 8px; border-left: 3px solid var(--t); }
+.cs2v-eco-tip .row.ct { border-left-color: var(--ct); }
+.cs2v-eco-tip .who { font-weight: 700; }
+.cs2v-eco-tip .buy { font: 700 11px/1 var(--cond); letter-spacing: 0.08em; text-transform: uppercase; color: #ffdd8a; }
+.cs2v-eco-tip strong { color: #fff; }
+.cs2v-eco-legend { grid-column: 2; display: flex; flex-wrap: wrap; gap: 14px; color: var(--muted); font-size: 11px; }
+.cs2v-eco-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.cs2v-eco-legend i { width: 10px; height: 10px; border-radius: 2px; }
+.cs2v-eco-legend i.t { background: var(--t); }
+.cs2v-eco-legend i.ct { background: var(--ct); }
+.cs2v-eco-legend i.lost { background: var(--t); opacity: 0.38; }
+.cs2v-eco-legend .note { color: #ffe08a; }
+.cs2v-eco-pop { position: absolute; left: 310px; right: 310px; bottom: 182px; z-index: 6; padding: 12px 14px 10px; border-radius: 14px; background: var(--glass-strong); border: 1px solid var(--edge-strong); box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5); backdrop-filter: blur(16px); animation: cs2v-fade 0.12s ease-out; }
+@media (max-width: 1100px) { .cs2v-eco-pop { left: 8px; right: 8px; } }

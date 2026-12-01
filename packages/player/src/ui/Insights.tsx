@@ -2,6 +2,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { RADAR_SIZE, isLowerLevel, worldToRadar, type Replay } from "@cs2v/replay-format";
 import { getMap, prettyMapName } from "@cs2v/map-data";
 import { GameIcon } from "./GameIcon";
+import { EconomyChart } from "./EconomyChart";
 import { insightsFor, placeCenters, prettyPlace, teamsForInsights, type Insights as Data, type NadeType, type PlaceStat, type Scope } from "../insights";
 
 type MapMode = "kills" | "deaths" | "util" | "time";
@@ -71,6 +72,10 @@ export function Insights({ replay, initial, onClose }: Props) {
             ))}
           </div>
         )}
+
+        <Card title="Economy">
+          <EconomyChart replay={replay} />
+        </Card>
 
         <div className="cs2v-ins-grid">
           <Card title="Map" extra={

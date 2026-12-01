@@ -57,6 +57,7 @@ const TICK_PROPS = [
   "name",
   "team_clan_name",
   "last_place_name",
+  "current_equip_value",
 ];
 
 const EVENTS = [
@@ -198,6 +199,7 @@ function assemble(
   const KIT = col<boolean>("has_defuser"), BAL = col<number>("balance"), WEP = col<string>("active_weapon_name");
   const ALIVE = col<boolean>("is_alive"), FLASH = col<number>("flash_duration"), CLAN = col<string>("team_clan_name");
   const PLACE = col<string>("last_place_name");
+  const EQUIP = col<number>("current_equip_value");
 
   const outRounds: Round[] = rounds.map((r) => {
     const firstTick = Math.floor(r.startTick / stride) * stride;
@@ -222,6 +224,9 @@ function assemble(
     };
     let clanT = "";
     let clanCT = "";
+    // Equipment value after buying: the most a player carried from the end of freeze time to 15s after.
+    const equip = new Array<number>(P).fill(0);
+    const buyEnd = r.freezeEndTick + 15 * 64;
     for (let s = 0; s < sampleCount; s++) {
       const range = rowsByTick.get(firstTick + s * stride);
       if (range) {
@@ -239,6 +244,8 @@ function assemble(
           tracks.money[k] = clamp(BAL[i] ?? 0, 65535);
           tracks.weapon[k] = weaponId(WEP[i]);
           tracks.place![k] = placeId(PLACE[i]);
+          const at = firstTick + s * stride;
+          if (at >= r.freezeEndTick && at <= buyEnd && ALIVE[i]) equip[p] = Math.max(equip[p], EQUIP[i] ?? 0);
           tracks.team[k] = team;
           tracks.flags[k] = (ALIVE[i] ? FLAG_ALIVE : 0) | (HELM[i] ? FLAG_HELMET : 0) | (KIT[i] ? FLAG_DEFUSER : 0);
           tracks.flash[k] = clamp(Math.round((FLASH[i] ?? 0) * 10), 255);
@@ -288,6 +295,7 @@ function assemble(
       ...r,
       clanT,
       clanCT,
+      equip,
       tracks,
       events: roundEvents(events, r.startTick, r.lastTick, pidx),
       grenades,
