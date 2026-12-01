@@ -2,6 +2,7 @@ import { TEAM_CT, type Replay } from "@cs2v/replay-format";
 import type { ViewState } from "../state";
 import { weaponLabel } from "./weapons";
 import { Headshot } from "./icons";
+import { fmtLive, sinceLive } from "../state";
 
 const SHOW_SECONDS = 7;
 
@@ -17,6 +18,7 @@ export function KillFeed({ replay, state }: { replay: Replay; state: ViewState }
         const fresh = state.tick - k.tick < rate * 0.6;
         return (
           <div key={`${k.tick}-${k.victim}-${i}`} className={`cs2v-kill${fresh ? " fresh" : ""}${k.headshot ? " hs" : ""}`}>
+            <span className="cs2v-kt" title="Time since the round went live">{fmtLive(sinceLive(replay, state.round, k.tick))}</span>
             {k.attacker >= 0 && k.attacker !== k.victim && <span className={cls(k.attacker)}>{name(k.attacker)}</span>}
             {k.assister >= 0 && (
               <span className={`${cls(k.assister)} cs2v-assist`}>

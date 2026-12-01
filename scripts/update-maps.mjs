@@ -8,7 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const MAPS = ["de_ancient", "de_anubis", "de_dust2", "de_inferno", "de_mirage", "de_nuke", "de_overpass", "de_train", "de_vertigo"];
+const MAPS = ["de_ancient", "de_anubis", "de_cache", "de_dust2", "de_inferno", "de_mirage", "de_nuke", "de_overpass", "de_train", "de_vertigo"];
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const outDir = path.join(root, "packages/map-data");
@@ -61,14 +61,21 @@ for (const map of MAPS) {
   };
   const lower = kv.verticalsections?.lower;
   if (lower) entry.lowerBelowZ = Number(lower.AltitudeMax);
-  for (const [level, name] of [["default", `${map}_radar_psd.png`], ["lower", `${map}_lower_radar_psd.png`]]) {
-    const file = path.join(radarDir, name);
-    if (!fs.existsSync(file)) {
+  // Prefer the CS2-style _tga export when a map has both (e.g. Cache); same layout and calibration.
+  const pick = (...names) => names.map((n) => path.join(radarDir, n)).find((f) => fs.existsSync(f));
+  for (const [level, file] of [
+    ["default", pick(`${map}_radar_tga.png`, `${map}_radar_psd.png`)],
+    ["lower", pick(`${map}_lower_radar_tga.png`, `${map}_lower_radar_psd.png`)],
+  ]) {
+    const name = file ? path.basename(file) : `${map}${level === "lower" ? "_lower" : ""}_radar`;
+    if (!file) {
       if (level === "default") throw new Error(`missing radar ${name}`);
       if (entry.lowerBelowZ !== undefined) console.warn(`${map}: has vertical sections but no lower radar`);
       continue;
     }
-    fs.copyFileSync(file, path.join(outDir, "radars", `${map}${level === "lower" ? "_lower" : ""}.png`));
+    const dest = path.join(outDir, "radars", `${map}${level === "lower" ? "_lower" : ""}.png`);
+    fs.copyFileSync(file, dest);
+    // Some exports are 2048 px; calibration assumes 1024, but the viewer stretches the image to 1024 anyway.
     if (level === "lower") entry.hasLower = true;
   }
   if (!entry.hasLower) delete entry.lowerBelowZ;

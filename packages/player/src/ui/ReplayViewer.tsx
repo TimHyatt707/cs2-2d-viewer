@@ -3,7 +3,7 @@ import { TEAM_CT, TEAM_T, type Replay } from "@cs2v/replay-format";
 import { getMap, prettyMapName } from "@cs2v/map-data";
 import { PlaybackClock } from "../clock";
 import { MapRenderer } from "../renderer";
-import { roundClock, viewStateAt } from "../state";
+import { fmtLive, roundClock, sinceLive, viewStateAt } from "../state";
 import { useClockTick } from "./useClock";
 import { TeamPanel } from "./TeamPanel";
 import { KillFeed } from "./KillFeed";
@@ -130,6 +130,7 @@ export function ReplayViewer({ replay, title, onClose, actions }: ReplayViewerPr
   }
   const state = viewStateAt(replay, tick);
   const rc = roundClock(replay, state);
+  const live = sinceLive(replay, state.round, state.tick);
   const r = state.round;
 
   return (
@@ -160,6 +161,17 @@ export function ReplayViewer({ replay, title, onClose, actions }: ReplayViewerPr
         <div className={`cs2v-sb-clock${rc.urgent ? " urgent" : ""}`}>
           <b>{rc.text || "—"}</b>
           <small>{rc.label || `Round ${r.number}`}</small>
+        </div>
+        <div className="cs2v-sb-live" title="Time since the round went live (freeze time ended)">
+          {live >= 0 ? (
+            <>
+              <i className="cs2v-live-dot" /> Live <b>{fmtLive(live)}</b>
+            </>
+          ) : (
+            <>
+              Goes live in <b>{fmtLive(-live).replace("−", "")}</b>
+            </>
+          )}
         </div>
         <div className="cs2v-sb-score ct">{scoreNow(state, TEAM_CT)}</div>
         <div className="cs2v-sb-team ct">

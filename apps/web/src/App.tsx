@@ -372,7 +372,7 @@ function ago(ms: number): string {
   return `${Math.round(m / 60 / 24)} d ago`;
 }
 
-const MAPS = ["de_mirage", "de_inferno", "de_dust2", "de_nuke", "de_ancient", "de_anubis", "de_train", "de_overpass", "de_vertigo"];
+const MAPS = ["de_mirage", "de_inferno", "de_dust2", "de_nuke", "de_ancient", "de_anubis", "de_train", "de_overpass", "de_vertigo", "de_cache"];
 const STAGE_SHORT: Record<string, string> = { unpacking: "Unzip", header: "Header", positions: "Positions", events: "Events", grenades: "Grenades", building: "Replay" };
 
 function CopyPath({ path }: { path: string }) {

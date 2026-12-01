@@ -2,7 +2,7 @@ import { useRef, type ReactNode } from "react";
 import { TEAM_CT, TEAM_T, roundEndLabel, type Replay } from "@cs2v/replay-format";
 import type { PlaybackClock } from "../clock";
 import type { ViewState } from "../state";
-import { fmt } from "../state";
+import { fmtLive, sinceLive } from "../state";
 import { Back5, Fwd5, Next, Pause, Play, Prev, RoundEndIcon } from "./icons";
 
 const SPEEDS = [0.25, 0.5, 1, 2, 4, 8];
@@ -67,8 +67,10 @@ export function Timeline({ replay, clock, state, playing, speed, onChange, child
             </button>
           ))}
         </div>
-        <span className="cs2v-time">
-          <b>{fmt((state.tick - r.startTick) / rate)}</b> / {fmt(span / rate)}
+        <span className="cs2v-time" title="Time since the round went live (freeze time ended)">
+          <small>{state.tick < r.freezeEndTick ? "Freeze" : "Live"}</small>
+          <b>{fmtLive(sinceLive(replay, r, state.tick))}</b>
+          <span className="cs2v-time-total">/ {fmtLive(sinceLive(replay, r, r.endTick >= 0 ? r.endTick : r.lastTick))}</span>
         </span>
         {children}
         {r.winner ? (
@@ -99,6 +101,11 @@ export function Timeline({ replay, clock, state, playing, speed, onChange, child
             <i key={i} className={`cs2v-pip bomb ${e.action}`} style={{ left: pct(e.tick) }} title={`Bomb ${e.action === "plant" ? "planted" : e.action === "defuse" ? "defused" : "exploded"}`} />
           ) : null,
         )}
+        {liveMarks(r.freezeEndTick, r.lastTick, rate).map((m) => (
+          <span key={m.tick} className={`cs2v-tmark${m.major ? " major" : ""}`} style={{ left: pct(m.tick) }}>
+            {m.major && <em>{m.label}</em>}
+          </span>
+        ))}
         <div className="cs2v-thumb" style={{ left: pct(state.tick) }} />
       </div>
 
@@ -117,6 +124,15 @@ export function Timeline({ replay, clock, state, playing, speed, onChange, child
       </div>
     </div>
   );
+}
+
+/** Grid marks every 10 s from when the round went live; labelled every 30 s ("0:00" = live). */
+function liveMarks(liveTick: number, lastTick: number, rate: number) {
+  const out: { tick: number; label: string; major: boolean }[] = [];
+  for (let s = 0; liveTick + s * rate <= lastTick; s += 10) {
+    out.push({ tick: liveTick + s * rate, label: fmtLive(s), major: s % 30 === 0 });
+  }
+  return out;
 }
 
 function victimSide(state: ViewState, victim: number) {

@@ -77,6 +77,18 @@ export function roundClock(replay: Replay, s: ViewState): { label: string; text:
   return { label: "", text: fmt(Math.max(0, ROUND_SECONDS - (tick - round.freezeEndTick) / rate)), urgent: false };
 }
 
+/** Seconds since the round went live (freeze time ended); negative during freeze time. */
+export function sinceLive(replay: Replay, round: Round, tick: number): number {
+  return (tick - round.freezeEndTick) / replay.meta.tickRate;
+}
+
+/** "0:23" after the round is live, "−0:05" during freeze time. Counts whole seconds up. */
+export function fmtLive(seconds: number): string {
+  const neg = seconds < 0;
+  const s = Math.floor(Math.abs(seconds));
+  return `${neg ? "−" : ""}${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+
 export function fmt(seconds: number): string {
   const s = Math.ceil(seconds);
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
