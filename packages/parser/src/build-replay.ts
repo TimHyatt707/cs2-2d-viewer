@@ -16,6 +16,8 @@ import {
   type Round,
   type RoundTracks,
   type Team,
+  type Grenade,
+  type GrenadeKind,
 } from "@cs2v/replay-format";
 
 /** The subset of the WASM module's exports this file uses. */
@@ -23,11 +25,12 @@ export interface ParserWasm {
   parseHeader(file: Uint8Array): Record<string, string>;
   parseTicks(file: Uint8Array, props: string[], ticks: Int32Array | number[]): Record<string, unknown[]>;
   parseEvents(file: Uint8Array, events: string[], playerProps: string[], otherProps: string[]): GameEvent[];
+  parseGrenades(file: Uint8Array): Record<string, unknown[]>;
 }
 
 type GameEvent = Record<string, unknown> & { tick: number; event_name: string };
 
-export type ParseStage = "header" | "positions" | "events" | "building";
+export type ParseStage = "header" | "positions" | "events" | "grenades" | "building";
 
 export interface BuildOptions {
   source?: string;
@@ -69,6 +72,15 @@ const EVENTS = [
   "bomb_planted",
   "bomb_defused",
   "bomb_exploded",
+  "player_blind",
+  "smokegrenade_detonate",
+  "smokegrenade_expired",
+  "flashbang_detonate",
+  "hegrenade_detonate",
+  "inferno_startburn",
+  "inferno_expire",
+  "decoy_started",
+  "decoy_detonate",
 ];
 
 /** Upper bound on demo length in ticks (2.5 hours at 64 tick). */
@@ -88,14 +100,18 @@ export function buildReplay(wasm: ParserWasm, demo: Uint8Array, opts: BuildOptio
   const events = wasm.parseEvents(demo, EVENTS, ["X", "Y", "Z"], ["total_rounds_played"]);
   events.sort((a, b) => a.tick - b.tick);
 
+  opts.onStage?.("grenades");
+  const nades = wasm.parseGrenades(demo);
+
   opts.onStage?.("building");
-  return assemble(header, cols, events, stride, opts);
+  return assemble(header, cols, events, nades, stride, opts);
 }
 
 function assemble(
   header: Record<string, string>,
   cols: Record<string, unknown[]>,
   events: GameEvent[],
+  nadeCols: Record<string, unknown[]>,
   stride: number,
   opts: BuildOptions,
 ): Replay {
@@ -159,6 +175,7 @@ function assemble(
   };
 
   const rounds = findRounds(events, lastTick);
+  const allGrenades = buildGrenades(nadeCols, events, pidx);
 
   const X = col<number>("X"), Y = col<number>("Y"), Z = col<number>("Z"), YAW = col<number>("yaw");
   const HP = col<number>("health"), AR = col<number>("armor_value"), HELM = col<boolean>("has_helmet");
@@ -183,6 +200,7 @@ function assemble(
       team: new Uint8Array(n),
       flags: new Uint8Array(n),
       flash: new Uint8Array(n),
+      grenadePath: new Float32Array(0),
     };
     let clanT = "";
     let clanCT = "";
@@ -229,12 +247,30 @@ function assemble(
       }
     }
 
+    // Grenades thrown this round, with their paths packed into one array.
+    const mine = allGrenades.filter((g) => g.grenade.pathStartTick >= r.startTick && g.grenade.pathStartTick <= r.lastTick);
+    const total = mine.reduce((s, g) => s + g.points.length, 0);
+    tracks.grenadePath = new Float32Array(total);
+    let off = 0;
+    const grenades = mine.map((g) => {
+      tracks.grenadePath.set(g.points, off);
+      const out = { ...g.grenade, pathOffset: off / 3, pathCount: g.points.length / 3 };
+      off += g.points.length;
+      // Molotov vs incendiary share a projectile class; the thrower's side tells them apart.
+      if (out.kind === "molotov" && out.thrower >= 0) {
+        const s0 = Math.max(0, Math.min(sampleCount - 1, Math.floor((out.pathStartTick - firstTick) / stride)));
+        if (tracks.team[s0 * P + out.thrower] === TEAM_CT) out.kind = "incendiary";
+      }
+      return out;
+    });
+
     return {
       ...r,
       clanT,
       clanCT,
       tracks,
       events: roundEvents(events, r.startTick, r.lastTick, pidx),
+      grenades,
     };
   });
 
@@ -355,6 +391,15 @@ function roundEvents(events: GameEvent[], from: number, to: number, pidx: (sid: 
           weapon: String(e.weapon ?? ""),
         });
         break;
+      case "player_blind":
+        out.push({
+          type: "blind",
+          tick: e.tick,
+          victim: pidx(e.user_steamid),
+          attacker: pidx(e.attacker_steamid),
+          duration: Number(e.blind_duration ?? 0),
+        });
+        break;
       case "weapon_fire":
         out.push({ type: "shot", tick: e.tick, player: pidx(e.user_steamid), weapon: String(e.weapon ?? "") });
         break;
@@ -440,4 +485,109 @@ function lastBefore(sorted: number[], t: number): number | undefined {
 
 function clamp(v: number, max: number): number {
   return v < 0 ? 0 : v > max ? max : v;
+}
+
+const PROJECTILE_KIND: Record<string, GrenadeKind> = {
+  CSmokeGrenadeProjectile: "smoke",
+  CFlashbangProjectile: "flash",
+  CHEGrenadeProjectile: "he",
+  CMolotovProjectile: "molotov",
+  CDecoyProjectile: "decoy",
+};
+const PATH_STRIDE = 2;
+
+interface BuiltGrenade {
+  grenade: Grenade;
+  points: number[];
+}
+
+/**
+ * Groups projectile rows into one flight per grenade and attaches the detonation and
+ * expiry events. Entity ids get reused, so a gap of more than a second starts a new flight.
+ */
+function buildGrenades(cols: Record<string, unknown[]>, events: GameEvent[], pidx: (sid: unknown) => number): BuiltGrenade[] {
+  const ticks = (cols.tick ?? []) as number[];
+  const types = (cols.grenade_type ?? []) as string[];
+  const ids = (cols.grenade_entity_id ?? []) as number[];
+  const xs = (cols.x ?? []) as (number | null)[];
+  const ys = (cols.y ?? []) as (number | null)[];
+  const zs = (cols.z ?? []) as (number | null)[];
+  const sids = (cols.steamid ?? []) as string[];
+
+  interface Flight { kind: GrenadeKind; id: number; sid: string; first: number; last: number; pts: [number, number, number, number][] }
+  const open = new Map<number, Flight>();
+  const flights: Flight[] = [];
+  for (let i = 0; i < ticks.length; i++) {
+    const kind = PROJECTILE_KIND[types[i]];
+    if (!kind || xs[i] == null) continue;
+    const id = ids[i];
+    const t = ticks[i];
+    let f = open.get(id);
+    if (!f || f.kind !== kind || t - f.last > 64) {
+      f = { kind, id, sid: sids[i], first: t, last: t, pts: [] };
+      open.set(id, f);
+      flights.push(f);
+    }
+    f.last = t;
+    f.pts.push([t, xs[i]!, ys[i]!, zs[i]!]);
+  }
+
+  const byName = (n: string) => events.filter((e) => e.event_name === n);
+  const det: Record<GrenadeKind, GameEvent[]> = {
+    smoke: byName("smokegrenade_detonate"),
+    flash: byName("flashbang_detonate"),
+    he: byName("hegrenade_detonate"),
+    molotov: byName("inferno_startburn"),
+    incendiary: [],
+    decoy: byName("decoy_started"),
+  };
+  const smokeEnd = byName("smokegrenade_expired");
+  const fireEnd = byName("inferno_expire");
+  const decoyEnd = byName("decoy_detonate");
+  const evPos = (e: GameEvent): [number, number, number] => [Number(e.x), Number(e.y), Number(e.z)];
+
+  return flights.map((f) => {
+    let detEv: GameEvent | undefined;
+    if (f.kind === "molotov") {
+      // inferno_startburn names the fire entity, not the bottle: match by time and place.
+      const [, lx, ly] = f.pts[f.pts.length - 1];
+      detEv = det.molotov.find((e) => e.tick >= f.first && e.tick <= f.last + 32 && Math.hypot(Number(e.x) - lx, Number(e.y) - ly) < 300);
+    } else {
+      detEv = det[f.kind].find((e) => Number(e.entityid) === f.id && e.tick >= f.first && e.tick <= f.last + 64);
+    }
+    const detonateTick = detEv ? detEv.tick : -1;
+    let endTick = detonateTick;
+    if (detEv) {
+      const ends = f.kind === "smoke" ? smokeEnd : f.kind === "molotov" ? fireEnd : f.kind === "decoy" ? decoyEnd : [];
+      const end = ends.find((e) => Number(e.entityid) === Number(detEv!.entityid) && e.tick >= detEv!.tick);
+      if (end) endTick = end.tick;
+      else if (f.kind === "smoke") endTick = detonateTick + 18 * 64;
+      else if (f.kind === "molotov") endTick = detonateTick + 7 * 64;
+    }
+    // Path: from the throw until it goes off (smokes keep sitting there afterwards).
+    const stop = detonateTick >= 0 ? detonateTick : f.last;
+    const points: number[] = [];
+    let next = f.first;
+    for (const [t, x, y, z] of f.pts) {
+      if (t > stop) break;
+      if (t >= next) {
+        points.push(x, y, z);
+        next = t + PATH_STRIDE;
+      }
+    }
+    return {
+      grenade: {
+        kind: f.kind,
+        thrower: pidx(f.sid),
+        pathOffset: 0,
+        pathCount: 0,
+        pathStartTick: f.first,
+        pathStride: PATH_STRIDE,
+        detonateTick,
+        detonatePos: detEv ? evPos(detEv) : null,
+        endTick,
+      },
+      points,
+    };
+  });
 }

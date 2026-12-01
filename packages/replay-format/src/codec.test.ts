@@ -11,7 +11,7 @@ function tracks(sampleCount: number, P: number, firstTick: number): RoundTracks 
     sampleCount,
     x: new Float32Array(n), y: new Float32Array(n), z: new Float32Array(n), yaw: new Float32Array(n),
     health: new Uint8Array(n).fill(100), armor: new Uint8Array(n), money: new Uint16Array(n).fill(800),
-    weapon: new Uint8Array(n), team: new Uint8Array(n), flags: new Uint8Array(n).fill(FLAG_ALIVE), flash: new Uint8Array(n),
+    weapon: new Uint8Array(n), team: new Uint8Array(n), flags: new Uint8Array(n).fill(FLAG_ALIVE), flash: new Uint8Array(n), grenadePath: new Float32Array([1, 2, 3]),
   };
   for (let s = 0; s < sampleCount; s++) {
     t.x[s * P] = s * 10;
@@ -29,7 +29,7 @@ const replay: Replay = {
   rounds: [0, 1].map((i) => ({
     number: i + 1, startTick: i * 1000, freezeEndTick: i * 1000 + 100, endTick: i * 1000 + 900, lastTick: i * 1000 + 999,
     winner: TEAM_T, reason: "ct_killed", scoreT: i + 1, scoreCT: 0, clanT: "", clanCT: "",
-    tracks: tracks(250, 2, i * 1000), events: [{ type: "shot" as const, tick: i * 1000 + 200, player: 0, weapon: "ak47" }],
+    tracks: tracks(250, 2, i * 1000), events: [{ type: "shot" as const, tick: i * 1000 + 200, player: 0, weapon: "ak47" }], grenades: [],
   })),
 };
 

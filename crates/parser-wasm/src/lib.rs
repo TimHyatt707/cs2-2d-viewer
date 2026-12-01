@@ -122,3 +122,20 @@ pub fn parseEvents(
     let ser = serde_wasm_bindgen::Serializer::json_compatible();
     output.game_events.serialize(&ser).map_err(err)
 }
+
+/// Grenade projectiles in flight, one row per projectile per tick:
+/// { tick, grenade_type, grenade_entity_id, x, y, z, thrower_steamid, ... } as columns.
+#[wasm_bindgen]
+pub fn parseGrenades(file: &[u8]) -> Result<JsValue, JsError> {
+    let huf = Arc::new(create_huffman_lookup_table());
+    let mut settings = inputs(&huf, vec![], vec![], vec![], vec![], HashMap::new(), true, false);
+    settings.parse_projectiles = true;
+    settings.parse_grenades = true;
+    let mut parser = Parser::new(settings, ForceSingleThreaded);
+    let output = parser.parse_demo(file).map_err(err)?;
+    let mut prop_infos = output.prop_controller.prop_infos.clone();
+    prop_infos.sort_by_key(|x| x.prop_name.clone());
+    let helper = OutputSerdeHelperStruct { prop_infos, inner: output.df.into() };
+    let ser = serde_wasm_bindgen::Serializer::json_compatible();
+    helper.serialize(&ser).map_err(err)
+}

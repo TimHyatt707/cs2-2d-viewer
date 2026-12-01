@@ -200,6 +200,22 @@ export function parseEvents(file, events, player_props, other_props) {
     return takeFromExternrefTable0(ret[0]);
 }
 
+/**
+ * Grenade projectiles in flight, one row per projectile per tick:
+ * { tick, grenade_type, grenade_entity_id, x, y, z, thrower_steamid, ... } as columns.
+ * @param {Uint8Array} file
+ * @returns {any}
+ */
+export function parseGrenades(file) {
+    const ptr0 = passArray8ToWasm0(file, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ret = wasm.parseGrenades(ptr0, len0);
+    if (ret[2]) {
+        throw takeFromExternrefTable0(ret[1]);
+    }
+    return takeFromExternrefTable0(ret[0]);
+}
+
 async function __wbg_load(module, imports) {
     if (typeof Response === 'function' && module instanceof Response) {
         if (typeof WebAssembly.instantiateStreaming === 'function') {

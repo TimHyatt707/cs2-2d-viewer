@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 import { TEAM_CT, TEAM_T, type Replay } from "@cs2v/replay-format";
 import { getMap, prettyMapName } from "@cs2v/map-data";
 import { PlaybackClock } from "../clock";
@@ -8,6 +8,7 @@ import { useClockTick } from "./useClock";
 import { TeamPanel } from "./TeamPanel";
 import { KillFeed } from "./KillFeed";
 import { Timeline } from "./Timeline";
+import { Scoreboard } from "./Scoreboard";
 import { ArrowLeft, Keyboard } from "./icons";
 import "@fontsource/barlow-condensed/500.css";
 import "@fontsource/barlow-condensed/600.css";
@@ -22,9 +23,11 @@ export interface ReplayViewerProps {
   /** Shown in the header, e.g. the demo's file name. */
   title?: string;
   onClose?: () => void;
+  /** Extra controls for the dock, e.g. the website's "save replay" button. */
+  actions?: ReactNode;
 }
 
-export function ReplayViewer({ replay, title, onClose }: ReplayViewerProps) {
+export function ReplayViewer({ replay, title, onClose, actions }: ReplayViewerProps) {
   const map = useMemo(() => getMap(replay.meta.map), [replay]);
   const clock = useMemo(() => {
     const first = replay.rounds[0];
@@ -36,6 +39,7 @@ export function ReplayViewer({ replay, title, onClose }: ReplayViewerProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const rendererRef = useRef<MapRenderer | null>(null);
   const [selected, setSelected] = useState(-1);
+  const [board, setBoard] = useState(false);
   const [, refresh] = useReducer((n: number) => n + 1, 0);
   const tick = useClockTick(clock);
 
@@ -72,6 +76,9 @@ export function ReplayViewer({ replay, title, onClose }: ReplayViewerProps) {
         clock.seek(r.freezeEndTick - 3 * rate);
       };
       switch (e.key) {
+        case "Tab":
+          setBoard(true);
+          break;
         case " ":
           clock.toggle();
           break;
@@ -107,8 +114,15 @@ export function ReplayViewer({ replay, title, onClose }: ReplayViewerProps) {
       e.preventDefault();
       refresh();
     };
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.key === "Tab") setBoard(false);
+    };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener("keyup", onKeyUp);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("keyup", onKeyUp);
+    };
   }, [clock, replay]);
 
   if (!replay.rounds.length) {
@@ -163,6 +177,7 @@ export function ReplayViewer({ replay, title, onClose }: ReplayViewerProps) {
           <div><kbd>↑</kbd><kbd>↓</kbd> speed</div>
           <div><kbd>,</kbd><kbd>.</kbd> step</div>
           <div><kbd>[</kbd><kbd>]</kbd> previous / next round</div>
+          <div><kbd>Tab</kbd> scoreboard</div>
           <div>Scroll to zoom, drag to pan, double-click to reset</div>
         </div>
       </div>
@@ -174,7 +189,13 @@ export function ReplayViewer({ replay, title, onClose }: ReplayViewerProps) {
         <TeamPanel replay={replay} state={state} team={TEAM_CT} selected={selected} onSelect={setSelected} />
       </aside>
       <KillFeed replay={replay} state={state} />
-      <Timeline replay={replay} clock={clock} state={state} playing={clock.playing} speed={clock.speed} onChange={refresh} />
+      <Timeline replay={replay} clock={clock} state={state} playing={clock.playing} speed={clock.speed} onChange={refresh}>
+        <button className={`cs2v-dock-btn${board ? " on" : ""}`} onClick={() => setBoard((b) => !b)} title="Scoreboard (hold Tab)">
+          Scoreboard
+        </button>
+        {actions}
+      </Timeline>
+      {board && <Scoreboard replay={replay} state={state} scoreT={scoreNow(state, TEAM_T)} scoreCT={scoreNow(state, TEAM_CT)} onClose={() => setBoard(false)} />}
       <div className="cs2v-credit">Radar © Valve</div>
     </div>
   );

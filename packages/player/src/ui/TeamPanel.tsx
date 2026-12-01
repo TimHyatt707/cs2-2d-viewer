@@ -1,6 +1,7 @@
 import { FLAG_ALIVE, FLAG_DEFUSER, FLAG_HELMET, TEAM_CT, type Replay } from "@cs2v/replay-format";
 import type { ViewState } from "../state";
 import { Bomb, Helmet, Kit, Shield, Skull } from "./icons";
+import { roundFlashStats } from "../stats";
 
 interface Props {
   replay: Replay;
@@ -15,6 +16,7 @@ export function TeamPanel({ replay, state, team, selected, onSelect }: Props) {
   const players = state.frames.filter((f) => f.team === team).sort((a, b) => a.index - b.index);
   const killsBy = new Map<number, number>();
   for (const k of state.kills) if (k.attacker >= 0 && k.attacker !== k.victim) killsBy.set(k.attacker, (killsBy.get(k.attacker) ?? 0) + 1);
+  const flashes = roundFlashStats(replay, state.round, state.tick);
   const alive = players.filter((f) => f.flags & FLAG_ALIVE).length;
   const teamMoney = players.reduce((s, f) => s + f.money, 0);
   return (
@@ -27,14 +29,17 @@ export function TeamPanel({ replay, state, team, selected, onSelect }: Props) {
       </div>
       {players.map((f) => {
         const isAlive = (f.flags & FLAG_ALIVE) !== 0;
-        const weapon = replay.weapons[f.weapon] ?? "";
+        const raw = replay.weapons[f.weapon] ?? "";
+        const weapon = /knife|bayonet|karambit|dagger/i.test(raw) ? "Knife" : raw.replace(/ Grenade$/, "").replace("C4 Explosive", "C4");
         const hasBomb = state.bomb?.kind === "carried" && state.bomb.player === f.index;
         const rk = killsBy.get(f.index) ?? 0;
         const hp = isAlive ? f.health : 0;
+        const fl = flashes.get(f.index);
+        const blind = state.blind.get(f.index);
         return (
           <button
             key={f.index}
-            className={`cs2v-card${isAlive ? "" : " dead"}${selected === f.index ? " selected" : ""}${hp > 0 && hp <= 25 ? " low" : ""}`}
+            className={`cs2v-card${isAlive ? "" : " dead"}${blind && isAlive ? " blind" : ""}${selected === f.index ? " selected" : ""}${hp > 0 && hp <= 25 ? " low" : ""}`}
             onClick={() => onSelect(selected === f.index ? -1 : f.index)}
           >
             <span className="cs2v-card-hp">{isAlive ? hp : <Skull />}</span>
@@ -66,9 +71,15 @@ export function TeamPanel({ replay, state, team, selected, onSelect }: Props) {
                     <Bomb />
                   </span>
                 )}
+                {fl && (
+                  <span className="cs2v-flashstat" title={`Flashed ${fl.flashed} enem${fl.flashed > 1 ? "ies" : "y"} for ${fl.seconds.toFixed(1)} s this round`}>
+                    ⚡{fl.flashed} · {fl.seconds.toFixed(1)}s
+                  </span>
+                )}
                 <span className="cs2v-card-weapon">{isAlive ? weapon : ""}</span>
               </span>
             </span>
+            {blind && isAlive && <span className="cs2v-card-blind" style={{ opacity: Math.min(1, blind.remaining / 1.5) * 0.55 }} />}
             <span className="cs2v-card-bar">
               <i style={{ width: `${hp}%` }} />
             </span>

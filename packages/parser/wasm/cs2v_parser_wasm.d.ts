@@ -13,12 +13,18 @@ export function parseTicks(file: Uint8Array, props?: any[] | null, ticks?: Int32
  * (e.g. user_X, attacker_X) and the listed game-rules props.
  */
 export function parseEvents(file: Uint8Array, events?: any[] | null, player_props?: any[] | null, other_props?: any[] | null): any;
+/**
+ * Grenade projectiles in flight, one row per projectile per tick:
+ * { tick, grenade_type, grenade_entity_id, x, y, z, thrower_steamid, ... } as columns.
+ */
+export function parseGrenades(file: Uint8Array): any;
 
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
 
 export interface InitOutput {
   readonly memory: WebAssembly.Memory;
   readonly parseEvents: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number, number];
+  readonly parseGrenades: (a: number, b: number) => [number, number, number];
   readonly parseHeader: (a: number, b: number) => [number, number, number];
   readonly parseTicks: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number];
   readonly __wbindgen_malloc: (a: number, b: number) => number;

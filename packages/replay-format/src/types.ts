@@ -38,6 +38,26 @@ export interface RoundTracks {
   flags: Uint8Array;
   /** Flash duration in tenths of a second, as reported by the game (0 = not flashed). */
   flash: Uint8Array;
+  /** Grenade flight paths for the round, packed x,y,z triples. See Grenade.pathOffset. */
+  grenadePath: Float32Array;
+}
+
+export type GrenadeKind = "smoke" | "flash" | "he" | "molotov" | "incendiary" | "decoy";
+
+export interface Grenade {
+  kind: GrenadeKind;
+  /** Player index of the thrower, -1 if unknown. */
+  thrower: number;
+  /** Flight path: `pathCount` points in `RoundTracks.grenadePath` from point `pathOffset`, one every `pathStride` ticks from `pathStartTick`. */
+  pathOffset: number;
+  pathCount: number;
+  pathStartTick: number;
+  pathStride: number;
+  /** When and where it went off (smoke popped, fire started...). -1 / null if it never did. */
+  detonateTick: number;
+  detonatePos: [number, number, number] | null;
+  /** When the effect ended (smoke faded, fire out). Equals detonateTick for instant ones. */
+  endTick: number;
 }
 
 export interface KillEvent {
@@ -87,7 +107,16 @@ export interface BombEvent {
   site?: number;
 }
 
-export type ReplayEvent = KillEvent | HurtEvent | ShotEvent | BombEvent;
+export interface BlindEvent {
+  type: "blind";
+  tick: number;
+  victim: number;
+  attacker: number;
+  /** Seconds. */
+  duration: number;
+}
+
+export type ReplayEvent = KillEvent | HurtEvent | ShotEvent | BombEvent | BlindEvent;
 
 export interface RoundInfo {
   /** 1-based round number in the match. */
@@ -113,6 +142,8 @@ export interface Round extends RoundInfo {
   tracks: RoundTracks;
   /** Sorted by tick. */
   events: ReplayEvent[];
+  /** Sorted by path start tick. */
+  grenades: Grenade[];
 }
 
 export interface ReplayMeta {
@@ -138,7 +169,7 @@ export interface Replay {
   rounds: Round[];
 }
 
-export const FORMAT_VERSION = 1;
+export const FORMAT_VERSION = 2;
 
 const ROUND_END_LABELS: Record<string, string> = {
   bomb_exploded: "Bomb exploded",

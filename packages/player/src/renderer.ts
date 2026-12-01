@@ -12,6 +12,15 @@ export const COLORS = {
   selected: 0xffffff,
 };
 
+const NADE_COLORS: Record<string, number> = {
+  smoke: 0xd6dde6,
+  flash: 0xffffff,
+  he: 0xff5d4a,
+  molotov: 0xff8a1f,
+  incendiary: 0xff8a1f,
+  decoy: 0x9aa4b5,
+};
+
 const DOT = 8;
 const CONE_LEN = 34;
 const CONE_HALF = (28 * Math.PI) / 180;
@@ -188,6 +197,8 @@ export class MapRenderer {
       fx.moveTo(x - r, y - r).lineTo(x + r, y + r).moveTo(x + r, y - r).lineTo(x - r, y + r).stroke({ width: 2.2 * inv, color: c, alpha: 0.85, cap: "round" });
     }
 
+    this.drawGrenades(fx, s, inv);
+
     // Shot tracers: from the shooter along their view; end on the victim if the shot hit.
     const byIndex = new Map(s.frames.map((f) => [f.index, f]));
     for (const e of s.round.events) {
@@ -246,9 +257,18 @@ export class MapRenderer {
           .lineTo(x, y)
           .fill({ color, alpha });
       }
-      // Flash: dot fades to white while blind.
-      const flash = Math.min(1, f.flash / 30);
+      // Blind: dot turns white and a white ring drains as the flash wears off.
+      const bl = s.blind.get(f.index);
+      const flash = bl ? Math.min(1, bl.remaining / 1.5) : 0;
       dots.circle(x, y, r).fill({ color: flash > 0 ? mix(color, 0xffffff, flash) : color }).stroke({ width: 2 * inv, color: 0x0a0d12, alpha: 0.95 });
+      if (bl) {
+        const rr = r + 6 * inv;
+        dots.circle(x, y, rr).stroke({ width: 1.5 * inv, color: 0xffffff, alpha: 0.15 });
+        dots
+          .moveTo(x, y - rr)
+          .arc(x, y, rr, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (bl.remaining / bl.duration))
+          .stroke({ width: 2.5 * inv, color: 0xffffff, alpha: 0.9 });
+      }
       // HP ring.
       if (f.health < 100) {
         const rr = r + 2.5 * inv;
@@ -271,6 +291,70 @@ export class MapRenderer {
     }
 
     this.app.render();
+  }
+
+  private drawGrenades(g: Graphics, s: ViewState, inv: number) {
+    const map = this.map!;
+    const t = s.tick;
+    const path = s.round.tracks.grenadePath;
+    const units = (u: number) => u / map.scale;
+    for (const n of s.round.grenades) {
+      if (n.pathStartTick > t) break;
+      const color = NADE_COLORS[n.kind];
+      const detonated = n.detonateTick >= 0 && t >= n.detonateTick;
+
+      // Effect on the ground.
+      if (detonated && n.detonatePos) {
+        const [x, y] = this.toScreen(...n.detonatePos);
+        const age = (t - n.detonateTick) / 64;
+        const left = (n.endTick - t) / 64;
+        if (n.kind === "smoke" && t < n.endTick) {
+          const k = Math.min(1, age / 0.6) * Math.min(1, left / 1.2);
+          const rad = units(144) * (0.6 + 0.4 * Math.min(1, age / 0.6));
+          g.circle(x, y, rad).fill({ color: 0xc9d1dc, alpha: 0.55 * k });
+          g.circle(x, y, rad * 0.7).fill({ color: 0xe8edf3, alpha: 0.35 * k });
+          g.circle(x, y, rad).stroke({ width: 1.5 * inv, color: this.teamColorOf(s, n.thrower), alpha: 0.6 * k });
+        } else if ((n.kind === "molotov" || n.kind === "incendiary") && t < n.endTick) {
+          const k = Math.min(1, age / 0.3) * Math.min(1, left / 0.8);
+          const flicker = 0.85 + 0.15 * Math.sin(t * 0.9) * Math.sin(t * 0.37);
+          const rad = units(125) * (0.5 + 0.5 * Math.min(1, age / 1.5));
+          g.circle(x, y, rad).fill({ color: 0xff5a1f, alpha: 0.38 * k * flicker });
+          g.circle(x, y, rad * 0.6).fill({ color: 0xffb02e, alpha: 0.45 * k * flicker });
+          g.circle(x, y, rad).stroke({ width: 1.5 * inv, color: 0xff7a2f, alpha: 0.8 * k });
+        } else if (n.kind === "he" && age < 0.6) {
+          const k = age / 0.6;
+          g.circle(x, y, units(60 + 300 * k)).stroke({ width: 3 * inv, color, alpha: 1 - k });
+          g.circle(x, y, units(40 + 120 * k)).fill({ color, alpha: 0.5 * (1 - k) });
+        } else if (n.kind === "flash" && age < 0.45) {
+          const k = age / 0.45;
+          g.circle(x, y, units(40 + 260 * k)).fill({ color: 0xffffff, alpha: 0.55 * (1 - k) });
+        } else if (n.kind === "decoy" && t < n.endTick) {
+          g.circle(x, y, 3 * inv).fill({ color, alpha: 0.8 });
+        }
+      }
+
+      // Flight: trail plus the grenade itself. The trail lingers briefly after it lands.
+      const flightEnd = n.pathStartTick + (n.pathCount - 1) * n.pathStride;
+      const linger = detonated ? 1 - (t - Math.max(flightEnd, n.detonateTick)) / 64 : 1;
+      if (linger <= 0 || n.pathCount < 2) continue;
+      const upto = Math.min(n.pathCount - 1, Math.floor((t - n.pathStartTick) / n.pathStride));
+      const o = n.pathOffset * 3;
+      let [px, py] = this.toScreen(path[o], path[o + 1], path[o + 2]);
+      g.moveTo(px, py);
+      for (let i = 1; i <= upto; i++) {
+        [px, py] = this.toScreen(path[o + i * 3], path[o + i * 3 + 1], path[o + i * 3 + 2]);
+        g.lineTo(px, py);
+      }
+      g.stroke({ width: 1.6 * inv, color, alpha: 0.75 * linger });
+      if (!detonated || t <= flightEnd) {
+        g.circle(px, py, 3.2 * inv).fill({ color }).stroke({ width: 1 * inv, color: 0x000000, alpha: 0.8 });
+      }
+    }
+  }
+
+  private teamColorOf(s: ViewState, player: number) {
+    const f = s.frames.find((p) => p.index === player);
+    return f?.team === TEAM_CT ? COLORS.ct : COLORS.t;
   }
 
   destroy() {

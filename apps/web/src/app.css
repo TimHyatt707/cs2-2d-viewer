@@ -52,3 +52,19 @@ h1 span { background: linear-gradient(90deg, var(--t), #ffe0a3 45%, var(--ct)); 
 .maps { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; max-width: 640px; }
 .maps span { padding: 4px 10px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.08); color: #8b95a7; font: 700 12px/1.3 "Barlow Condensed", sans-serif; letter-spacing: 0.12em; text-transform: uppercase; }
 .landing-foot { color: #4f5866; font-size: 12px; text-align: center; margin-top: auto; padding-top: 10px; }
+
+.lists { width: min(640px, 100%); display: grid; gap: 14px; }
+.panel { background: rgba(14, 18, 26, 0.6); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 16px; padding: 14px 16px; backdrop-filter: blur(14px); }
+.panel-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
+.panel-head button { margin-left: 6px; background: rgba(255, 255, 255, 0.08); color: #eef1f6; border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 8px; padding: 5px 12px; cursor: pointer; font-size: 13px; font-weight: 600; }
+.panel-head button:hover { background: rgba(255, 255, 255, 0.16); }
+.muted { color: #8b95a7; font-size: 13px; margin: 0; }
+.rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.rows li { display: flex; gap: 4px; }
+.rows li > button:first-child { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; background: rgba(255, 255, 255, 0.03); border: 1px solid transparent; color: #eef1f6; cursor: pointer; text-align: left; font: inherit; font-size: 13px; }
+.rows li > button:first-child:hover { border-color: rgba(255, 255, 255, 0.14); background: rgba(255, 255, 255, 0.07); }
+.row-map { font: 700 13px/1 "Barlow Condensed", sans-serif; letter-spacing: 0.1em; text-transform: uppercase; color: #ffcf7a; min-width: 62px; }
+.row-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row-meta { color: #8b95a7; font-size: 12px; white-space: nowrap; }
+.row-x { width: 30px; border-radius: 8px; background: none; border: 0; color: #5d6676; cursor: pointer; font-size: 18px; }
+.row-x:hover { color: #ff4d5e; background: rgba(255, 77, 94, 0.1); }

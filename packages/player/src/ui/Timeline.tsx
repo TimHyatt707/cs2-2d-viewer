@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useRef, type ReactNode } from "react";
 import { TEAM_CT, TEAM_T, roundEndLabel, type Replay } from "@cs2v/replay-format";
 import type { PlaybackClock } from "../clock";
 import type { ViewState } from "../state";
@@ -14,9 +14,11 @@ interface Props {
   playing: boolean;
   speed: number;
   onChange: () => void;
+  /** Extra buttons shown in the control row. */
+  children?: ReactNode;
 }
 
-export function Timeline({ replay, clock, state, playing, speed, onChange }: Props) {
+export function Timeline({ replay, clock, state, playing, speed, onChange, children }: Props) {
   const r = state.round;
   const span = Math.max(1, r.lastTick - r.startTick);
   const frac = (t: number) => Math.max(0, Math.min(1, (t - r.startTick) / span));
@@ -68,6 +70,7 @@ export function Timeline({ replay, clock, state, playing, speed, onChange }: Pro
         <span className="cs2v-time">
           <b>{fmt((state.tick - r.startTick) / rate)}</b> / {fmt(span / rate)}
         </span>
+        {children}
         {r.winner ? (
           <span className={`cs2v-result ${r.winner === TEAM_CT ? "ct" : "t"}`}>
             <RoundEndIcon reason={r.reason} />

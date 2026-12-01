@@ -21,6 +21,8 @@ export interface ViewState {
   bomb: BombState;
   /** Kills in this round up to now. */
   kills: KillEvent[];
+  /** Players currently blind: remaining seconds and the flash's full duration. */
+  blind: Map<number, { remaining: number; duration: number }>;
 }
 
 export function viewStateAt(replay: Replay, tick: number): ViewState {
@@ -28,13 +30,20 @@ export function viewStateAt(replay: Replay, tick: number): ViewState {
   const round = replay.rounds[roundIndex];
   const frames = framesAt(replay, round, tick);
   const kills: KillEvent[] = [];
+  const blind = new Map<number, { remaining: number; duration: number }>();
+  const rate = replay.meta.tickRate;
   let bomb: BombState = null;
   for (const e of round.events) {
     if (e.tick > tick) break;
     if (e.type === "kill") kills.push(e);
     else if (e.type === "bomb") bomb = applyBomb(bomb, e);
+    else if (e.type === "blind") {
+      const remaining = e.duration - (tick - e.tick) / rate;
+      if (remaining > 0) blind.set(e.victim, { remaining, duration: e.duration });
+      else blind.delete(e.victim);
+    }
   }
-  return { tick, roundIndex, round, frames, bomb, kills };
+  return { tick, roundIndex, round, frames, bomb, kills, blind };
 }
 
 function applyBomb(prev: BombState, e: BombEvent): BombState {
