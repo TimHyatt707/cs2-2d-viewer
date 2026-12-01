@@ -317,7 +317,7 @@
 .cs2v-ins-team.a button.on { background: rgba(245, 165, 36, 0.2) !important; border-color: rgba(245, 165, 36, 0.7) !important; }
 .cs2v-ins-team.b button.on { background: rgba(77, 163, 255, 0.2) !important; border-color: rgba(77, 163, 255, 0.7) !important; }
 .cs2v-ins-note { padding: 10px 14px; border-radius: 10px; background: rgba(255, 204, 0, 0.08); border: 1px solid rgba(255, 204, 0, 0.3); color: #ffe08a; font-size: 13px; }
-.cs2v-ins-tiles { display: grid; grid-template-columns: repeat(9, 1fr); gap: 8px; }
+.cs2v-ins-tiles { display: grid; grid-template-columns: repeat(10, 1fr); gap: 8px; }
 .cs2v-ins-tiles > div { padding: 12px 10px; border-radius: 12px; background: linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.015)); border: 1px solid var(--edge); display: flex; flex-direction: column; gap: 6px; }
 .cs2v-ins-tiles b { font: 700 24px/1 var(--cond); }
 .cs2v-ins-tiles span { color: var(--muted); font: 600 11px/1 var(--cond); letter-spacing: 0.08em; text-transform: uppercase; }
@@ -396,3 +396,5 @@
 .cs2v-ins-nade { display: inline-block; margin-right: 4px; }
 .cs2v-ins-nades .cs2v-ins-nade { margin-right: 0; }
 .cs2v-ins-gren { display: inline-flex; align-items: center; gap: 6px; } .cs2v-ins-gren .cs2v-ins-nade { margin: 0; flex: none; }
+.cs2v-ins-table td.good b { color: #4cd964; } .cs2v-ins-table td.bad b { color: #ff7a6e; } .cs2v-ins-tiles > div:first-child { background: linear-gradient(180deg, rgba(255, 196, 60, 0.16), rgba(255, 196, 60, 0.03)); border-color: rgba(255, 196, 60, 0.35); }
+.cs2v-ins-tiles b { white-space: nowrap; font-size: 22px; } .cs2v-ins-tiles > div { min-width: 0; }

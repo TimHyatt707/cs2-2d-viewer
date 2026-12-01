@@ -158,11 +158,11 @@ export function Insights({ replay, initial, onClose }: Props) {
           <div className="cs2v-ins-grid">
             <Card title="Players">
               <table className="cs2v-ins-table players">
-                <thead><tr><th>Player</th><th>K</th><th>D</th><th>ADR</th><th>Opening</th><th>Traded</th><th>Util dmg</th><th>Flashed</th></tr></thead>
+                <thead><tr><th>Player</th><th>Rating</th><th>KAST</th><th>K</th><th>D</th><th>ADR</th><th>Opening</th><th>Traded</th><th>Util dmg</th><th>Flashed</th></tr></thead>
                 <tbody>
-                  {[...ins.rows].sort((a, b) => b.adr - a.adr).map((r) => (
+                  {[...ins.rows].sort((a, b) => b.rating - a.rating).map((r) => (
                     <tr key={r.player} className="click" onClick={() => setScope({ kind: "player", player: r.player })}>
-                      <td>{r.name}</td><td>{r.kills}</td><td>{r.deaths}</td><td>{r.adr}</td>
+                      <td>{r.name}</td><td className={r.rating >= 1.1 ? "good" : r.rating < 0.9 ? "bad" : ""}><b>{r.rating.toFixed(2)}</b></td><td>{Math.round(r.kast)}%</td><td>{r.kills}</td><td>{r.deaths}</td><td>{r.adr}</td>
                       <td>{r.openingKills}-{r.openingDeaths}</td><td>{r.tradedPct}%</td><td>{r.utilDamage}</td><td>{r.enemiesFlashed}</td>
                     </tr>
                   ))}
@@ -188,13 +188,14 @@ export function Insights({ replay, initial, onClose }: Props) {
 
 function Tiles({ ins, isTeam }: { ins: Data; isTeam: boolean }) {
   const tiles: [string, ReactNode, string?][] = [
-    ["K / D / A", `${ins.kills} / ${ins.deaths} / ${ins.assists}`],
+    [isTeam ? "Rating 2.0 (avg)" : "Rating 2.0", ins.rating.toFixed(2), ins.rating >= 1.1 ? "good" : ins.rating < 0.9 ? "bad" : undefined],
+    ["KAST", `${Math.round(ins.kast)}%`],
+    ["K / D / A", `${ins.kills}/${ins.deaths}/${ins.assists}`],
     [isTeam ? "ADR (avg)" : "ADR", ins.adr],
     ["Headshot", `${ins.hsPct}%`],
     ["Opening duels", `${ins.openingKills}-${ins.openingDeaths}`, ins.openingKills >= ins.openingDeaths ? "good" : "bad"],
     ["Deaths traded", `${ins.tradedPct}%`, ins.tradedPct >= 50 ? "good" : ins.tradedPct < 35 ? "bad" : undefined],
     ["Clutches", `${ins.clutchesWon}/${ins.clutches}`],
-    ["Multi-kills", `${ins.multi.reduce((s, x) => s + x, 0)}`],
     ["Util dmg / rd", ins.utilPerRound],
     ["Enemies flashed", ins.enemiesFlashed],
   ];

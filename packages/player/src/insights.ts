@@ -57,6 +57,7 @@ interface Agg {
   tradeKills: number;
   clutches: number;
   clutchesWon: number;
+  kastRounds: number;
   multi: [number, number, number, number]; // 2k, 3k, 4k, 5k rounds
   thrown: Record<NadeType, number>;
   wastedNades: number;
@@ -76,6 +77,9 @@ export interface PlayerRow {
   kills: number;
   deaths: number;
   adr: number;
+  rating: number;
+  kast: number;
+  impact: number;
   openingKills: number;
   openingDeaths: number;
   tradedPct: number;
@@ -99,6 +103,10 @@ export interface Badge {
 export interface Insights {
   label: string;
   players: number[];
+  /** HLTV 2.0 (approx.); a team's is the average of its players. */
+  rating: number;
+  kast: number;
+  impact: number;
   hasPlaces: boolean;
   rounds: number;
   kills: number;
@@ -161,7 +169,7 @@ function emptyAgg(): Agg {
   return {
     rounds: 0, roundsT: 0, roundsCT: 0, kills: 0, deaths: 0, assists: 0, headshots: 0, damage: 0, utilDamage: 0,
     enemiesFlashed: 0, blindSeconds: 0, teamFlashed: 0, flashAssists: 0, openingKills: 0, openingDeaths: 0,
-    tradedDeaths: 0, tradeKills: 0, clutches: 0, clutchesWon: 0, multi: [0, 0, 0, 0],
+    tradedDeaths: 0, tradeKills: 0, clutches: 0, clutchesWon: 0, kastRounds: 0, multi: [0, 0, 0, 0],
     thrown: { he: 0, fire: 0, flash: 0, smoke: 0 }, wastedNades: 0, utilRounds: 0, distance: 0, mateDist: 0, mateSamples: 0,
     deathTimeSum: 0, places: new Map(), spots: new Map(), setups: { t: new Map(), ct: new Map() },
   };
@@ -320,6 +328,8 @@ function analyze(replay: Replay): Base {
     // Fights.
     const kills = r.events.filter((e) => e.type === "kill" && e.tick >= r.freezeEndTick);
     const roundKills = new Map<number, number>();
+    const kast = new Set<number>(); // kill, assist, survived or traded this round
+    const died = new Set<number>();
     let opened = false;
     let clutchFor: { player: number; side: number } | null = null;
     for (let ki = 0; ki < kills.length; ki++) {
@@ -334,7 +344,11 @@ function analyze(replay: Replay): Base {
         ps.deaths++;
         // Traded: a teammate killed the killer within 5 seconds.
         const traded = kills.some((o) => o.type === "kill" && o.tick > k.tick && o.tick - k.tick <= TRADE_TICKS && o.victim === k.attacker && o.attacker >= 0 && sideOf(o.attacker) === sideOf(v));
-        if (traded) a.tradedDeaths++;
+        died.add(v);
+        if (traded) {
+          a.tradedDeaths++;
+          kast.add(v);
+        }
         else ps.untradedDeaths++;
         if (!opened && k.attacker >= 0 && enemies(k.attacker, v)) {
           a.openingDeaths++;
@@ -349,6 +363,7 @@ function analyze(replay: Replay): Base {
         const ps = placeStat(a, placeAt(k.attacker, k.tick));
         ps.kills++;
         roundKills.set(k.attacker, (roundKills.get(k.attacker) ?? 0) + 1);
+        kast.add(k.attacker);
         if (!opened) {
           a.openingKills++;
           ps.openingKills++;
@@ -360,6 +375,7 @@ function analyze(replay: Replay): Base {
       }
       if (k.assister >= 0 && enemies(k.assister, v)) {
         aggs[k.assister].assists++;
+        kast.add(k.assister);
         if (k.flashAssist) aggs[k.assister].flashAssists++;
       }
       // Clutch: the first moment a side is down to one player against at least one enemy.
@@ -376,6 +392,11 @@ function analyze(replay: Replay): Base {
     if (clutchFor) {
       aggs[clutchFor.player].clutches++;
       if (r.winner === clutchFor.side) aggs[clutchFor.player].clutchesWon++;
+    }
+    for (let p = 0; p < P; p++) {
+      const side = sideOf(p);
+      if (side !== TEAM_T && side !== TEAM_CT) continue;
+      if (kast.has(p) || !died.has(p)) aggs[p].kastRounds++;
     }
     for (const [p, n] of roundKills) if (n >= 2) aggs[p].multi[Math.min(5, n) - 2]++;
 
@@ -485,6 +506,20 @@ function merge(aggs: Agg[]): Agg {
   return m;
 }
 
+/**
+ * HLTV Rating 2.0, approximated with the published regression from
+ * dave.xn--tckwe/posts/reverse-engineering-hltv-rating (HLTV keeps the real formula private).
+ */
+export function rating2(a: { rounds: number; kills: number; deaths: number; assists: number; damage: number; kastRounds: number }) {
+  const r = Math.max(1, a.rounds);
+  const kpr = a.kills / r, dpr = a.deaths / r, apr = a.assists / r, adr = a.damage / r;
+  const kast = (a.kastRounds / r) * 100;
+  const impact = 2.13 * kpr + 0.42 * apr - 0.41;
+  // The regression can dip below zero for very lopsided games; HLTV ratings never do.
+  const rating = Math.max(0, 0.0073 * kast + 0.3591 * kpr - 0.5329 * dpr + 0.2372 * impact + 0.0032 * adr + 0.1587);
+  return { rating, kast, impact };
+}
+
 const pct = (a: number, b: number) => (b > 0 ? Math.round((a / b) * 100) : 0);
 const top = <T,>(xs: T[], f: (x: T) => number) => [...xs].sort((a, b) => f(b) - f(a));
 
@@ -581,6 +616,7 @@ export function insightsFor(replay: Replay, scope: Scope): Insights {
     return best && f(best.a) >= min ? best : null;
   };
   const badgeDefs: [string, (a: Agg) => number, (a: Agg) => string, number][] = [
+    ["MVP", (a) => rating2(a).rating, (a) => `${rating2(a).rating.toFixed(2)} rating`, 0.01],
     ["Entry fragger", (a) => a.openingKills, (a) => `${a.openingKills} opening kills`, 2],
     ["Utility king", (a) => a.utilDamage, (a) => `${a.utilDamage} utility damage`, 50],
     ["Flash master", (a) => a.enemiesFlashed, (a) => `${a.enemiesFlashed} enemies flashed`, 3],
@@ -605,6 +641,7 @@ export function insightsFor(replay: Replay, scope: Scope): Insights {
       kills: a.kills,
       deaths: a.deaths,
       adr: Math.round(a.damage / Math.max(1, a.rounds)),
+      ...rating2(a),
       openingKills: a.openingKills,
       openingDeaths: a.openingDeaths,
       tradedPct: pct(a.tradedDeaths, a.deaths),
@@ -625,6 +662,9 @@ export function insightsFor(replay: Replay, scope: Scope): Insights {
   return {
     label,
     players,
+    rating: rows.reduce((s, r) => s + r.rating, 0) / Math.max(1, rows.length),
+    kast: rows.reduce((s, r) => s + r.kast, 0) / Math.max(1, rows.length),
+    impact: rows.reduce((s, r) => s + r.impact, 0) / Math.max(1, rows.length),
     hasPlaces: base.hasPlaces,
     rounds,
     kills: m.kills,
