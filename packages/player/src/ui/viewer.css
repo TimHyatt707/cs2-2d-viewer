@@ -272,7 +272,7 @@
 .cs2v-heat-dock-title { font: 700 15px/1 var(--cond); letter-spacing: 0.1em; text-transform: uppercase; }
 
 /* Damage feed */
-.cs2v-dmgfeed { position: absolute; right: 300px; bottom: 182px; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; pointer-events: none; }
+.cs2v-dmgfeed { position: absolute; right: 16px; bottom: 182px; max-width: 320px; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; pointer-events: none; }
 .cs2v-dmg { display: flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 7px; background: rgba(8, 10, 15, 0.78); border: 1px solid var(--edge); font-size: 12px; font-weight: 600; white-space: nowrap; animation: cs2v-slide 0.2s ease-out; backdrop-filter: blur(10px); }
 .cs2v-dmg .t { color: var(--t); }
 .cs2v-dmg .ct { color: var(--ct); }
@@ -283,3 +283,6 @@
 .cs2v-dmg-hp { min-width: 40px; color: var(--muted); font: 600 12px/1 var(--cond); font-variant-numeric: tabular-nums; }
 .cs2v-dmg.lethal { border-color: rgba(255, 77, 94, 0.5); }
 .cs2v-dmg.lethal .cs2v-dmg-hp { color: var(--red); text-transform: uppercase; letter-spacing: 0.08em; }
+.cs2v-legend { position: absolute; left: 16px; bottom: 182px; display: flex; gap: 10px; padding: 5px 11px; border-radius: 9px; background: rgba(8, 10, 15, 0.7); border: 1px solid var(--edge); color: var(--muted); font: 600 12px/1 var(--cond); letter-spacing: 0.06em; text-transform: uppercase; pointer-events: none; backdrop-filter: blur(10px); }
+.cs2v-legend span { display: inline-flex; align-items: center; gap: 5px; }
+@media (max-width: 1100px) { .cs2v-legend { display: none; } }

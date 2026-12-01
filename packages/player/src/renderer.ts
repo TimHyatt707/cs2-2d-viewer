@@ -1,4 +1,4 @@
-import { Application, Assets, Container, Graphics, Sprite, Text, Texture } from "pixi.js";
+import { Application, Assets, ColorMatrixFilter, Container, Graphics, Sprite, Text, Texture } from "pixi.js";
 import { FLAG_ALIVE, RADAR_SIZE, TEAM_CT, isLowerLevel, worldToRadar, type Replay } from "@cs2v/replay-format";
 import type { MapInfo } from "@cs2v/map-data";
 import type { ViewState } from "./state";
@@ -14,17 +14,23 @@ export const COLORS = {
 };
 
 const NADE_COLORS: Record<string, number> = {
-  smoke: 0xd6dde6,
-  flash: 0xffffff,
-  he: 0xff5d4a,
+  smoke: 0xb8c2ce,
+  flash: 0xfffbe6,
+  he: 0xff3b30,
   molotov: 0xff8a1f,
   incendiary: 0xff8a1f,
   decoy: 0x9aa4b5,
 };
 
-const DOT = 8;
-const CONE_LEN = 34;
-const CONE_HALF = (28 * Math.PI) / 180;
+const DOT = 9;
+const CONE_LEN = 54;
+const CONE_HALF = (24 * Math.PI) / 180;
+/** Effect sizes in world units, matching CS2 gameplay as closely as we can. */
+const SMOKE_RADIUS = 144;
+const FIRE_RADIUS = 125;
+const HE_RADIUS = 350;
+const HE_FX_SECONDS = 1.6;
+const FLASH_FX_SECONDS = 1.1;
 const TRACER_TICKS = 6;
 const TRACER_LEN = 1200; // world units when no hit
 
@@ -98,6 +104,13 @@ export class MapRenderer {
       this.radarLayer.addChild(s);
     });
     this.levels = textures.length;
+    // Cool, slightly desaturated radar with more contrast, so players and utility pop on top.
+    const grade = new ColorMatrixFilter();
+    grade.saturate(-0.35, false);
+    grade.contrast(0.18, true);
+    grade.tint(0xc8d6ff, true);
+    grade.brightness(1.08, true);
+    this.radarLayer.filters = [grade];
     this.focus = null;
     if (replay) this.focusOn(replay);
     else this.fit();
@@ -290,47 +303,64 @@ export class MapRenderer {
       const a = (-f.yaw * Math.PI) / 180; // screen y points down
       const r = DOT * inv;
       const cl = CONE_LEN * inv;
-      // Glow, then view cone (two layers fake a fade-out).
-      dots.circle(x, y, r * 2.4).fill({ color, alpha: 0.12 });
-      for (const [len, alpha] of [[cl, 0.16], [cl * 0.6, 0.22]] as const) {
+      const dim = this.selected >= 0 && this.selected !== f.index ? 0.6 : 1;
+      // Soft view cone: three stacked wedges fake a fade-out away from the player.
+      for (const [len, alpha] of [[cl, 0.07], [cl * 0.72, 0.09], [cl * 0.45, 0.12]] as const) {
         dots
           .moveTo(x, y)
           .lineTo(x + Math.cos(a - CONE_HALF) * len, y + Math.sin(a - CONE_HALF) * len)
           .arc(x, y, len, a - CONE_HALF, a + CONE_HALF)
           .lineTo(x, y)
-          .fill({ color, alpha });
+          .fill({ color, alpha: alpha * dim });
       }
-      // Blind: dot turns white and a white ring drains as the flash wears off.
+      // Drop shadow so tokens read on light and dark parts of the radar.
+      dots.circle(x, y + 1 * inv, r + 4 * inv).fill({ color: 0x000000, alpha: 0.45 * dim });
+      // HP ring: dark track always, coloured arc for what's left.
+      const rr = r + 2.6 * inv;
+      dots.circle(x, y, rr).stroke({ width: 2.4 * inv, color: 0x07090d, alpha: 0.9 * dim });
+      // moveTo first: arc() otherwise joins the previous path with a straight line.
+      dots
+        .moveTo(x, y - rr)
+        .arc(x, y, rr, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2 * f.health) / 100)
+        .stroke({ width: 2 * inv, color: f.health >= 100 ? mix(color, 0xffffff, 0.35) : hpColor(f.health), alpha: dim });
+      // Body. Blind players flash white and fade back to their team colour.
       const bl = s.blind.get(f.index);
       const flash = bl ? Math.min(1, bl.remaining / 1.5) : 0;
-      dots.circle(x, y, r).fill({ color: flash > 0 ? mix(color, 0xffffff, flash) : color }).stroke({ width: 2 * inv, color: 0x0a0d12, alpha: 0.95 });
+      const body = flash > 0 ? mix(color, 0xffffff, flash) : color;
+      dots.circle(x, y, r).fill({ color: body, alpha: dim });
+      dots.circle(x, y, r * 0.42).fill({ color: mix(body, 0x000000, 0.35), alpha: 0.9 * dim });
+      // Aim pointer: a bright notch outside the ring in the facing direction.
+      const tip = r + 11 * inv;
+      const base = r + 3.8 * inv;
+      const spread = 0.42;
+      dots
+        .poly([
+          x + Math.cos(a) * tip, y + Math.sin(a) * tip,
+          x + Math.cos(a - spread) * base, y + Math.sin(a - spread) * base,
+          x + Math.cos(a + spread) * base, y + Math.sin(a + spread) * base,
+        ])
+        .fill({ color: mix(color, 0xffffff, 0.55), alpha: dim })
+        .stroke({ width: 1 * inv, color: 0x07090d, alpha: 0.8 * dim });
       if (bl) {
-        const rr = r + 6 * inv;
-        dots.circle(x, y, rr).stroke({ width: 1.5 * inv, color: 0xffffff, alpha: 0.15 });
+        // Blind timer: white ring that drains as the flash wears off.
+        const br = r + 6.5 * inv;
+        dots.circle(x, y, br).stroke({ width: 1.5 * inv, color: 0xffffff, alpha: 0.15 });
         dots
-          .moveTo(x, y - rr)
-          .arc(x, y, rr, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (bl.remaining / bl.duration))
-          .stroke({ width: 2.5 * inv, color: 0xffffff, alpha: 0.9 });
+          .moveTo(x, y - br)
+          .arc(x, y, br, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (bl.remaining / bl.duration))
+          .stroke({ width: 2.5 * inv, color: 0xffffff, alpha: 0.95 });
       }
-      // HP ring.
-      if (f.health < 100) {
-        const rr = r + 2.5 * inv;
-        // moveTo first: arc() otherwise joins the previous path with a straight line.
-        dots
-          .moveTo(x, y - rr)
-          .arc(x, y, rr, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2 * f.health) / 100)
-          .stroke({ width: 2 * inv, color: hpColor(f.health) });
-      }
-      if (f.index === this.selected) dots.circle(x, y, r + 6 * inv).stroke({ width: 2 * inv, color: COLORS.selected });
+      if (f.index === this.selected) dots.circle(x, y, r + 7 * inv).stroke({ width: 2 * inv, color: COLORS.selected });
       if (s.bomb?.kind === "carried" && s.bomb.player === f.index) {
-        dots.rect(x + r * 0.4, y + r * 0.4, r * 1.1, r * 0.8).fill({ color: COLORS.bomb }).stroke({ width: 1 * inv, color: 0x000000 });
+        const bx = x + r * 0.55, by = y + r * 0.35, bw = r * 1.15, bh = r * 0.85;
+        dots.roundRect(bx, by, bw, bh, 1.5 * inv).fill({ color: COLORS.bomb }).stroke({ width: 1.2 * inv, color: 0x07090d });
       }
       const label = this.labels[f.index];
       label.visible = true;
       label.text = replay.players[f.index].name;
       label.alpha = this.selected < 0 || this.selected === f.index ? 1 : 0.55;
       label.scale.set(0.5 * inv);
-      label.position.set(x, y + r + 2 * inv);
+      label.position.set(x, y + r + 5 * inv);
     }
 
     this.app.render();
@@ -341,7 +371,9 @@ export class MapRenderer {
     const t = s.tick;
     const path = s.round.tracks.grenadePath;
     const units = (u: number) => u / map.scale;
-    for (const n of s.round.grenades) {
+    const grenades = s.round.grenades;
+    for (let gi = 0; gi < grenades.length; gi++) {
+      const n = grenades[gi];
       if (n.pathStartTick > t) break;
       const color = NADE_COLORS[n.kind];
       const detonated = n.detonateTick >= 0 && t >= n.detonateTick;
@@ -351,32 +383,23 @@ export class MapRenderer {
         const [x, y] = this.toScreen(...n.detonatePos);
         const age = (t - n.detonateTick) / 64;
         const left = (n.endTick - t) / 64;
+        const total = Math.max(1, n.endTick - n.detonateTick) / 64;
         if (n.kind === "smoke" && t < n.endTick) {
-          const k = Math.min(1, age / 0.6) * Math.min(1, left / 1.2);
-          const rad = units(144) * (0.6 + 0.4 * Math.min(1, age / 0.6));
-          g.circle(x, y, rad).fill({ color: 0xc9d1dc, alpha: 0.55 * k });
-          g.circle(x, y, rad * 0.7).fill({ color: 0xe8edf3, alpha: 0.35 * k });
-          g.circle(x, y, rad).stroke({ width: 1.5 * inv, color: this.teamColorOf(s, n.thrower), alpha: 0.6 * k });
+          this.drawSmoke(g, x, y, units(SMOKE_RADIUS), age, left, total, gi, this.teamColorOf(s, n.thrower), inv);
         } else if ((n.kind === "molotov" || n.kind === "incendiary") && t < n.endTick) {
-          const k = Math.min(1, age / 0.3) * Math.min(1, left / 0.8);
-          const flicker = 0.85 + 0.15 * Math.sin(t * 0.9) * Math.sin(t * 0.37);
-          const rad = units(125) * (0.5 + 0.5 * Math.min(1, age / 1.5));
-          g.circle(x, y, rad).fill({ color: 0xff5a1f, alpha: 0.38 * k * flicker });
-          g.circle(x, y, rad * 0.6).fill({ color: 0xffb02e, alpha: 0.45 * k * flicker });
-          g.circle(x, y, rad).stroke({ width: 1.5 * inv, color: 0xff7a2f, alpha: 0.8 * k });
-        } else if (n.kind === "he" && age < 0.6) {
-          const k = age / 0.6;
-          g.circle(x, y, units(60 + 300 * k)).stroke({ width: 3 * inv, color, alpha: 1 - k });
-          g.circle(x, y, units(40 + 120 * k)).fill({ color, alpha: 0.5 * (1 - k) });
-        } else if (n.kind === "flash" && age < 0.45) {
-          const k = age / 0.45;
-          g.circle(x, y, units(40 + 260 * k)).fill({ color: 0xffffff, alpha: 0.55 * (1 - k) });
+          this.drawFire(g, x, y, units(FIRE_RADIUS), age, left, total, t, gi, inv);
+        } else if (n.kind === "he" && age < HE_FX_SECONDS) {
+          this.drawHe(g, x, y, age, units, inv);
+        } else if (n.kind === "flash" && age < FLASH_FX_SECONDS) {
+          this.drawFlash(g, s, n.thrower, n.detonateTick, x, y, age, units, inv);
         } else if (n.kind === "decoy" && t < n.endTick) {
-          g.circle(x, y, 3 * inv).fill({ color, alpha: 0.8 });
+          const pulse = 0.5 + 0.5 * Math.sin(t / 6);
+          g.circle(x, y, (6 + 6 * pulse) * inv).stroke({ width: 1.2 * inv, color, alpha: 0.6 * (1 - pulse) });
+          this.nadeIcon(g, "decoy", x, y, inv);
         }
       }
 
-      // Flight: trail plus the grenade itself. The trail lingers briefly after it lands.
+      // Flight: trail plus the grenade icon. The trail lingers briefly after it lands.
       const flightEnd = n.pathStartTick + (n.pathCount - 1) * n.pathStride;
       const linger = detonated ? 1 - (t - Math.max(flightEnd, n.detonateTick)) / 64 : 1;
       if (linger <= 0 || n.pathCount < 2) continue;
@@ -388,11 +411,133 @@ export class MapRenderer {
         [px, py] = this.toScreen(path[o + i * 3], path[o + i * 3 + 1], path[o + i * 3 + 2]);
         g.lineTo(px, py);
       }
-      g.stroke({ width: 1.6 * inv, color, alpha: 0.75 * linger });
-      if (!detonated || t <= flightEnd) {
-        g.circle(px, py, 3.2 * inv).fill({ color }).stroke({ width: 1 * inv, color: 0x000000, alpha: 0.8 });
-      }
+      g.stroke({ width: 1.4 * inv, color, alpha: 0.55 * linger });
+      if (!detonated || t <= flightEnd) this.nadeIcon(g, n.kind, px, py, inv);
     }
+  }
+
+  /** A small, distinct shape per grenade type, used while it's in the air. */
+  private nadeIcon(g: Graphics, kind: string, x: number, y: number, inv: number) {
+    const s = 4.6 * inv;
+    const edge = { width: 1.2 * inv, color: 0x05070a, alpha: 0.9 };
+    const c = NADE_COLORS[kind];
+    if (kind === "he") {
+      g.poly(starPoints(x, y, s * 1.35, s * 0.7, 8, 0)).fill({ color: c }).stroke(edge);
+    } else if (kind === "flash") {
+      g.poly([x, y - s * 1.4, x + s * 0.8, y, x, y + s * 1.4, x - s * 0.8, y]).fill({ color: c }).stroke(edge);
+    } else if (kind === "smoke") {
+      g.circle(x, y, s).fill({ color: 0x8c96a3 }).stroke(edge);
+      g.circle(x, y, s * 0.45).fill({ color: 0xe9eef4 });
+    } else if (kind === "molotov" || kind === "incendiary") {
+      // Flame drop: point up, round bottom.
+      g.moveTo(x, y - s * 1.5)
+        .quadraticCurveTo(x + s * 1.2, y - s * 0.1, x + s * 0.85, y + s * 0.5)
+        .arc(x, y + s * 0.4, s * 0.85, 0, Math.PI)
+        .quadraticCurveTo(x - s * 1.2, y - s * 0.1, x, y - s * 1.5)
+        .fill({ color: c })
+        .stroke(edge);
+    } else {
+      g.rect(x - s * 0.75, y - s * 0.75, s * 1.5, s * 1.5).fill({ color: c }).stroke(edge);
+    }
+  }
+
+  /** Smoke: opaque cloud at its real radius with a crisp edge and a timer ring. */
+  private drawSmoke(g: Graphics, x: number, y: number, R: number, age: number, left: number, total: number, seed: number, team: number, inv: number) {
+    const grow = Math.min(1, age / 0.5);
+    const k = Math.min(1, age / 0.25) * Math.min(1, left / 1.2);
+    const rad = R * (0.55 + 0.45 * easeOut(grow));
+    g.circle(x, y, rad).fill({ color: 0x8e99a6, alpha: 0.62 * k });
+    // Puffs give it a cloud texture; they stay inside the edge so the radius stays exact.
+    for (let i = 0; i < 7; i++) {
+      const ang = rand(seed * 13 + i) * Math.PI * 2;
+      const d = rad * (0.15 + 0.4 * rand(seed * 7 + i * 3));
+      const pr = rad * (0.3 + 0.15 * rand(seed * 5 + i * 11));
+      g.circle(x + Math.cos(ang) * d, y + Math.sin(ang) * d, pr).fill({ color: 0xd9e0e8, alpha: 0.16 * k });
+    }
+    g.circle(x, y, rad).stroke({ width: 2 * inv, color: 0xeef2f6, alpha: 0.85 * k });
+    g.circle(x, y, rad + 2 * inv).stroke({ width: 1.2 * inv, color: team, alpha: 0.7 * k });
+    this.timerRing(g, x, y, rad + 5 * inv, left / total, 0xffffff, k, inv);
+  }
+
+  /** Fire: flickering flame-edged pool with a timer ring. */
+  private drawFire(g: Graphics, x: number, y: number, R: number, age: number, left: number, total: number, t: number, seed: number, inv: number) {
+    const k = Math.min(1, age / 0.3) * Math.min(1, left / 0.8);
+    const rad = R * (0.45 + 0.55 * easeOut(Math.min(1, age / 1.5)));
+    const flame = (scale: number) => {
+      const pts: number[] = [];
+      const N = 22;
+      for (let i = 0; i < N; i++) {
+        const ang = (i / N) * Math.PI * 2;
+        const wob = 0.86 + 0.14 * Math.sin(ang * 5 + t * 0.35 + seed) * Math.sin(ang * 3 - t * 0.21);
+        const r = rad * scale * (i % 2 ? wob : wob * 1.08);
+        pts.push(x + Math.cos(ang) * r, y + Math.sin(ang) * r);
+      }
+      return pts;
+    };
+    g.poly(flame(1)).fill({ color: 0xff4d12, alpha: 0.42 * k }).stroke({ width: 1.6 * inv, color: 0xff8a2a, alpha: 0.9 * k });
+    g.poly(flame(0.62)).fill({ color: 0xffa424, alpha: 0.5 * k });
+    g.poly(flame(0.3)).fill({ color: 0xffe08a, alpha: 0.55 * k });
+    this.timerRing(g, x, y, rad * 1.1 + 4 * inv, left / total, 0xffa424, k, inv);
+  }
+
+  /** HE: a sharp red starburst with a shockwave out to its damage radius, then a scorch mark. */
+  private drawHe(g: Graphics, x: number, y: number, age: number, units: (u: number) => number, inv: number) {
+    const red = NADE_COLORS.he;
+    // Scorch mark that fades over the whole effect.
+    const sk = 1 - age / HE_FX_SECONDS;
+    g.circle(x, y, units(55)).fill({ color: 0x1a0705, alpha: 0.5 * sk });
+    g.circle(x, y, units(55)).stroke({ width: 1.2 * inv, color: red, alpha: 0.6 * sk });
+    // Shockwave ring to the damage radius.
+    if (age < 0.45) {
+      const k = easeOut(age / 0.45);
+      g.circle(x, y, units(HE_RADIUS) * k).stroke({ width: 3 * inv, color: red, alpha: 0.9 * (1 - k) });
+      g.circle(x, y, units(HE_RADIUS) * k).fill({ color: red, alpha: 0.1 * (1 - k) });
+    }
+    // Starburst.
+    if (age < 0.7) {
+      const k = age / 0.7;
+      const pop = easeOut(Math.min(1, age / 0.12));
+      const outer = units(110) * pop * (1 + 0.15 * k);
+      g.poly(starPoints(x, y, outer, outer * 0.45, 10, 0.3)).fill({ color: red, alpha: 0.9 * (1 - k) });
+      g.poly(starPoints(x, y, outer * 0.6, outer * 0.3, 10, 0)).fill({ color: 0xffc04a, alpha: 0.95 * (1 - k) });
+      g.circle(x, y, outer * 0.18).fill({ color: 0xffffff, alpha: 1 - k });
+    }
+  }
+
+  /** Flash: a white lens-flare sparkle, plus lines to every player it blinded. */
+  private drawFlash(g: Graphics, s: ViewState, thrower: number, tick: number, x: number, y: number, age: number, units: (u: number) => number, inv: number) {
+    const k = age / FLASH_FX_SECONDS;
+    const fade = 1 - k;
+    // Lines to the players it blinded, fading with the effect.
+    for (const e of s.round.events) {
+      if (e.tick > tick + 4) break;
+      if (e.type !== "blind" || e.attacker !== thrower || e.tick < tick - 4) continue;
+      const f = s.frames.find((p) => p.index === e.victim);
+      if (!f || !(f.flags & FLAG_ALIVE)) continue;
+      const [vx, vy] = this.toScreen(f.x, f.y, f.z);
+      const strong = Math.min(1, e.duration / 2.5);
+      g.moveTo(x, y).lineTo(vx, vy).stroke({ width: (1 + 1.5 * strong) * inv, color: 0xfff6c8, alpha: 0.75 * fade });
+    }
+    if (age < 0.5) {
+      const kk = age / 0.5;
+      const len = units(260) * (1 - 0.5 * kk);
+      const w = 2.4 * inv * (1 - kk) + 0.6 * inv;
+      const a = 1 - kk;
+      g.moveTo(x - len, y).lineTo(x + len, y).moveTo(x, y - len).lineTo(x, y + len).stroke({ width: w, color: 0xffffff, alpha: a });
+      const d = len * 0.45;
+      g.moveTo(x - d, y - d).lineTo(x + d, y + d).moveTo(x + d, y - d).lineTo(x - d, y + d).stroke({ width: w * 0.7, color: 0xfff6c8, alpha: a * 0.8 });
+      g.circle(x, y, units(90) * (0.6 + 0.6 * kk)).fill({ color: 0xffffff, alpha: 0.35 * a });
+    }
+    g.circle(x, y, units(28) * (1 + k)).fill({ color: 0xffffff, alpha: 0.95 * fade });
+    g.poly([x, y - 6 * inv, x + 2 * inv, y, x, y + 6 * inv, x - 2 * inv, y]).fill({ color: 0xffffff, alpha: fade });
+  }
+
+  private timerRing(g: Graphics, x: number, y: number, r: number, frac: number, color: number, alpha: number, inv: number) {
+    g.circle(x, y, r).stroke({ width: 2 * inv, color: 0x05070a, alpha: 0.5 * alpha });
+    if (frac <= 0) return;
+    g.moveTo(x, y - r)
+      .arc(x, y, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, frac))
+      .stroke({ width: 2 * inv, color, alpha: 0.9 * alpha, cap: "round" });
   }
 
   private teamColorOf(s: ViewState, player: number) {
@@ -418,4 +563,24 @@ function mix(a: number, b: number, k: number) {
   const ch = (c: number, s: number) => (c >> s) & 255;
   const m = (s: number) => Math.round(ch(a, s) + (ch(b, s) - ch(a, s)) * k) << s;
   return m(16) | m(8) | m(0);
+}
+
+function easeOut(k: number) {
+  return 1 - (1 - k) * (1 - k);
+}
+
+/** Deterministic 0..1 noise so smoke puffs don't jump between frames. */
+function rand(n: number) {
+  const v = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+  return v - Math.floor(v);
+}
+
+function starPoints(x: number, y: number, outer: number, inner: number, spikes: number, rot: number) {
+  const pts: number[] = [];
+  for (let i = 0; i < spikes * 2; i++) {
+    const r = i % 2 ? inner : outer;
+    const a = rot + (i * Math.PI) / spikes - Math.PI / 2;
+    pts.push(x + Math.cos(a) * r, y + Math.sin(a) * r);
+  }
+  return pts;
 }
