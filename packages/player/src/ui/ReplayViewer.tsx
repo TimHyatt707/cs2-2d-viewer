@@ -9,6 +9,8 @@ import { TeamPanel } from "./TeamPanel";
 import { KillFeed } from "./KillFeed";
 import { Timeline } from "./Timeline";
 import { Scoreboard } from "./Scoreboard";
+import { HeatmapFilters, HeatmapRounds } from "./HeatmapPanel";
+import { defaultHeatFilter, heatPoints, type HeatFilter } from "../heatmap";
 import { ArrowLeft, Keyboard } from "./icons";
 import "@fontsource/barlow-condensed/500.css";
 import "@fontsource/barlow-condensed/600.css";
@@ -40,6 +42,9 @@ export function ReplayViewer({ replay, title, onClose, actions }: ReplayViewerPr
   const rendererRef = useRef<MapRenderer | null>(null);
   const [selected, setSelected] = useState(-1);
   const [board, setBoard] = useState(false);
+  const [heatOn, setHeatOn] = useState(false);
+  const [heatFilter, setHeatFilter] = useState<HeatFilter>(defaultHeatFilter);
+  const points = useMemo(() => (heatOn ? heatPoints(replay, heatFilter) : []), [heatOn, heatFilter, replay]);
   const [, refresh] = useReducer((n: number) => n + 1, 0);
   const tick = useClockTick(clock);
 
@@ -65,6 +70,11 @@ export function ReplayViewer({ replay, title, onClose, actions }: ReplayViewerPr
   }, [selected]);
 
   useEffect(() => {
+    if (heatOn) clock.pause();
+    rendererRef.current?.setHeatmap(heatOn ? { points, kind: heatFilter.kind, lines: heatFilter.lines } : null);
+  }, [heatOn, points, heatFilter.kind, heatFilter.lines, clock]);
+
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) {
         if (e.key !== " ") return;
@@ -76,6 +86,10 @@ export function ReplayViewer({ replay, title, onClose, actions }: ReplayViewerPr
         clock.seek(r.freezeEndTick - 3 * rate);
       };
       switch (e.key) {
+        case "h":
+        case "H":
+          setHeatOn((v) => !v);
+          break;
         case "Tab":
           setBoard(true);
           break;
@@ -189,24 +203,41 @@ export function ReplayViewer({ replay, title, onClose, actions }: ReplayViewerPr
           <div><kbd>↑</kbd><kbd>↓</kbd> speed</div>
           <div><kbd>,</kbd><kbd>.</kbd> step</div>
           <div><kbd>[</kbd><kbd>]</kbd> previous / next round</div>
-          <div><kbd>Tab</kbd> scoreboard</div>
+          <div><kbd>Tab</kbd> scoreboard · <kbd>H</kbd> heatmap</div>
           <div>Scroll to zoom, drag to pan, double-click to reset</div>
         </div>
       </div>
 
-      <aside className="cs2v-side left">
-        <TeamPanel replay={replay} state={state} team={TEAM_T} selected={selected} onSelect={setSelected} />
-      </aside>
-      <aside className="cs2v-side right">
-        <TeamPanel replay={replay} state={state} team={TEAM_CT} selected={selected} onSelect={setSelected} />
-      </aside>
-      <KillFeed replay={replay} state={state} />
-      <Timeline replay={replay} clock={clock} state={state} playing={clock.playing} speed={clock.speed} onChange={refresh}>
-        <button className={`cs2v-dock-btn${board ? " on" : ""}`} onClick={() => setBoard((b) => !b)} title="Scoreboard (hold Tab)">
-          Scoreboard
-        </button>
-        {actions}
-      </Timeline>
+      {heatOn ? (
+        <>
+          <aside className="cs2v-side left cs2v-heat-side">
+            <HeatmapFilters replay={replay} filter={heatFilter} points={points} onChange={setHeatFilter} />
+          </aside>
+          <button className="cs2v-heat-exit" onClick={() => setHeatOn(false)}>
+            ← Back to replay
+          </button>
+          <HeatmapRounds replay={replay} filter={heatFilter} onChange={setHeatFilter} />
+        </>
+      ) : (
+        <>
+          <aside className="cs2v-side left">
+            <TeamPanel replay={replay} state={state} team={TEAM_T} selected={selected} onSelect={setSelected} />
+          </aside>
+          <aside className="cs2v-side right">
+            <TeamPanel replay={replay} state={state} team={TEAM_CT} selected={selected} onSelect={setSelected} />
+          </aside>
+          <KillFeed replay={replay} state={state} />
+          <Timeline replay={replay} clock={clock} state={state} playing={clock.playing} speed={clock.speed} onChange={refresh}>
+            <button className={`cs2v-dock-btn${board ? " on" : ""}`} onClick={() => setBoard((b) => !b)} title="Scoreboard (hold Tab)">
+              Scoreboard
+            </button>
+            <button className="cs2v-dock-btn" onClick={() => setHeatOn(true)} title="Kill and death heatmaps (H)">
+              Heatmap
+            </button>
+            {actions}
+          </Timeline>
+        </>
+      )}
       {board && <Scoreboard replay={replay} state={state} scoreT={scoreNow(state, TEAM_T)} scoreCT={scoreNow(state, TEAM_CT)} onClose={() => setBoard(false)} />}
       <div className="cs2v-credit">Radar © Valve</div>
     </div>

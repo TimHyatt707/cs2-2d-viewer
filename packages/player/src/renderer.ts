@@ -1,7 +1,8 @@
-import { Application, Assets, Container, Graphics, Sprite, Text, type Texture } from "pixi.js";
+import { Application, Assets, Container, Graphics, Sprite, Text, Texture } from "pixi.js";
 import { FLAG_ALIVE, RADAR_SIZE, TEAM_CT, isLowerLevel, worldToRadar, type Replay } from "@cs2v/replay-format";
 import type { MapInfo } from "@cs2v/map-data";
 import type { ViewState } from "./state";
+import { renderHeatCanvas, type HeatKind, type HeatPoint } from "./heatmap";
 
 export const COLORS = {
   t: 0xf5a524,
@@ -40,6 +41,8 @@ export class MapRenderer {
   private dots = new Graphics();
   private labelLayer = new Container();
   private labels: Text[] = [];
+  private heatSprite = new Sprite();
+  private heat: { points: HeatPoint[]; kind: HeatKind; lines: boolean } | null = null;
   private map: MapInfo | null = null;
   private levels = 1;
   private zoom = 1;
@@ -73,7 +76,7 @@ export class MapRenderer {
       return;
     }
     this.host.appendChild(this.app.canvas);
-    this.world.addChild(this.radarLayer, this.fx, this.dots, this.labelLayer);
+    this.world.addChild(this.radarLayer, this.heatSprite, this.fx, this.dots, this.labelLayer);
     this.app.stage.addChild(this.world);
     this.app.ticker.stop(); // we render on the playback clock instead
     this.bindCamera();
@@ -98,6 +101,7 @@ export class MapRenderer {
     this.focus = null;
     if (replay) this.focusOn(replay);
     else this.fit();
+    if (this.heat) this.setHeatmap(this.heat);
   }
 
   /** Frames the part of the radar players actually used, so big empty margins don't waste space. */
@@ -180,8 +184,47 @@ export class MapRenderer {
     return [px + (this.levels > 1 && isLowerLevel(map, z) ? RADAR_SIZE : 0), py];
   }
 
+  /** Switches to heatmap mode with these points, or back to the live replay with null. */
+  setHeatmap(heat: { points: HeatPoint[]; kind: HeatKind; lines: boolean } | null) {
+    this.heat = heat;
+    if (this.heatSprite.texture && this.heatSprite.texture !== Texture.EMPTY) this.heatSprite.texture.destroy(true);
+    this.heatSprite.texture = Texture.EMPTY;
+    this.heatSprite.visible = false;
+    if (!heat || !this.map) return;
+    const pts = heat.points.map((p) => this.toScreen(...p.pos));
+    const canvas = renderHeatCanvas(pts, RADAR_SIZE * this.levels, RADAR_SIZE);
+    this.heatSprite.texture = Texture.from(canvas);
+    this.heatSprite.width = RADAR_SIZE * this.levels;
+    this.heatSprite.height = RADAR_SIZE;
+    this.heatSprite.visible = true;
+  }
+
+  private renderHeat() {
+    const h = this.heat!;
+    const inv = 1 / this.zoom;
+    const fx = this.fx.clear();
+    const dots = this.dots.clear();
+    for (const l of this.labels) l.visible = false;
+    for (const p of h.points) {
+      const [x, y] = this.toScreen(...p.pos);
+      const c = p.side === TEAM_CT ? COLORS.ct : COLORS.t;
+      if (h.lines && p.other) {
+        const [ox, oy] = this.toScreen(...p.other);
+        fx.moveTo(x, y).lineTo(ox, oy).stroke({ width: 1.3 * inv, color: c, alpha: 0.6 });
+      }
+      if (h.kind === "deaths") {
+        const r = 3.2 * inv;
+        dots.moveTo(x - r, y - r).lineTo(x + r, y + r).moveTo(x + r, y - r).lineTo(x - r, y + r).stroke({ width: 1.6 * inv, color: c, alpha: 0.95 });
+      } else {
+        dots.circle(x, y, 2.6 * inv).fill({ color: c, alpha: 0.95 }).stroke({ width: 1 * inv, color: 0x000000, alpha: 0.7 });
+      }
+    }
+    this.app.render();
+  }
+
   render(replay: Replay, s: ViewState) {
     if (!this.map || !this.app.renderer) return;
+    if (this.heat) return this.renderHeat();
     const inv = 1 / this.zoom; // keep markers a constant size on screen while zooming
     const fx = this.fx.clear();
     const dots = this.dots.clear();
