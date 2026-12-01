@@ -1,6 +1,7 @@
 import { FLAG_ALIVE, FLAG_DEFUSER, FLAG_HELMET, TEAM_CT, type Replay } from "@cs2v/replay-format";
 import type { ViewState } from "../state";
-import { Bomb, Helmet, Kit, Shield, Skull } from "./icons";
+import { Skull } from "./icons";
+import { GameIcon, iconForWeaponName } from "./GameIcon";
 import { roundFlashStats } from "../stats";
 
 interface Props {
@@ -58,17 +59,17 @@ export function TeamPanel({ replay, state, team, selected, onSelect }: Props) {
               <span className="cs2v-card-bottom">
                 {isAlive && f.armor > 0 && (
                   <span className="cs2v-ico" title={f.flags & FLAG_HELMET ? "Kevlar + helmet" : "Kevlar"}>
-                    {f.flags & FLAG_HELMET ? <Helmet /> : <Shield />}
+                    <GameIcon name={f.flags & FLAG_HELMET ? "armor_helmet" : "kevlar"} size={15} />
                   </span>
                 )}
                 {isAlive && f.flags & FLAG_DEFUSER ? (
                   <span className="cs2v-ico kit" title="Defuse kit">
-                    <Kit />
+                    <GameIcon name="defuser" size={15} />
                   </span>
                 ) : null}
                 {hasBomb && (
                   <span className="cs2v-ico c4" title="Carrying the bomb">
-                    <Bomb />
+                    <GameIcon name="c4" size={15} />
                   </span>
                 )}
                 {fl && (
@@ -76,7 +77,10 @@ export function TeamPanel({ replay, state, team, selected, onSelect }: Props) {
                     ⚡{fl.flashed} · {fl.seconds.toFixed(1)}s
                   </span>
                 )}
-                <span className="cs2v-card-weapon">{isAlive ? weapon : ""}</span>
+                <span className="cs2v-card-weapon" title={raw}>
+                  {isAlive && iconForWeaponName(raw) && <GameIcon name={iconForWeaponName(raw)!} size={17} />}
+                  {isAlive ? weapon : ""}
+                </span>
               </span>
             </span>
             {blind && isAlive && <span className="cs2v-card-blind" style={{ opacity: Math.min(1, blind.remaining / 1.5) * 0.55 }} />}

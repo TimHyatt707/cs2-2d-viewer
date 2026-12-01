@@ -398,3 +398,24 @@
 .cs2v-ins-gren { display: inline-flex; align-items: center; gap: 6px; } .cs2v-ins-gren .cs2v-ins-nade { margin: 0; flex: none; }
 .cs2v-ins-table td.good b { color: #4cd964; } .cs2v-ins-table td.bad b { color: #ff7a6e; } .cs2v-ins-tiles > div:first-child { background: linear-gradient(180deg, rgba(255, 196, 60, 0.16), rgba(255, 196, 60, 0.03)); border-color: rgba(255, 196, 60, 0.35); }
 .cs2v-ins-tiles b { white-space: nowrap; font-size: 22px; } .cs2v-ins-tiles > div { min-width: 0; }
+
+/* ---------- Game icons + bigger controls ---------- */
+.cs2v-gi { display: inline-block; flex: none; background: currentColor; -webkit-mask-size: contain; mask-size: contain; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; -webkit-mask-position: center; mask-position: center; vertical-align: middle; }
+.cs2v-ico { display: inline-flex; align-items: center; color: #d5dbe5; }
+.cs2v-ico.kit { color: #47c8f3; }
+.cs2v-card-weapon { display: inline-flex; align-items: center; justify-content: flex-end; gap: 7px; }
+.cs2v-team.ct .cs2v-card-weapon { justify-content: flex-start; }
+.cs2v-card-weapon .cs2v-gi { color: #eef1f6; opacity: 0.92; }
+.cs2v-kw { gap: 6px; }
+.cs2v-kw .cs2v-gi { color: #e9edf3; }
+.cs2v-kw .cs2v-gi.wep { color: #ffffff; }
+.cs2v-hs.cs2v-gi { color: var(--red); }
+.cs2v-dmg-w { display: inline-flex; align-items: center; gap: 5px; }
+.cs2v-dmg-w .cs2v-gi { color: #e9edf3; }
+.cs2v-dock-btn { padding: 10px 16px !important; border-radius: 11px !important; font-size: 15px !important; gap: 8px !important; }
+.cs2v-dock-btn svg { font-size: 17px !important; }
+.cs2v-dock-btn kbd { font-size: 11px !important; padding: 2px 6px !important; }
+.cs2v-stats-btn { height: 48px; padding: 0 20px !important; font-size: 17px !important; }
+.cs2v-stats-btn svg { font-size: 20px; }
+.cs2v-help { width: 48px; height: 48px; }
+.cs2v-stats-btn { right: 72px; }
