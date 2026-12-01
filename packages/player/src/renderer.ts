@@ -2,7 +2,7 @@ import { Application, Assets, ColorMatrixFilter, Container, Graphics, Sprite, Te
 import { FLAG_ALIVE, RADAR_SIZE, TEAM_CT, isLowerLevel, worldToRadar, type Replay } from "@cs2v/replay-format";
 import type { MapInfo } from "@cs2v/map-data";
 import type { ViewState } from "./state";
-import { renderHeatCanvas, type HeatKind, type HeatPoint } from "./heatmap";
+import { playerNumbers, renderHeatCanvas, type HeatKind, type HeatPoint } from "./heatmap";
 import { iconUrl } from "./ui/GameIcon";
 
 export const COLORS = {
@@ -67,6 +67,7 @@ export class MapRenderer {
   private sprites: Sprite[] = [];
   private spritesUsed = 0;
   private labels: Text[] = [];
+  private numbers: Text[] = [];
   private heatSprite = new Sprite();
   private heat: { points: HeatPoint[]; kind: HeatKind; lines: boolean } | null = null;
   private map: MapInfo | null = null;
@@ -391,6 +392,7 @@ export class MapRenderer {
     const fx = this.fx.clear();
     const dots = this.dots.clear();
     for (const l of this.labels) l.visible = false;
+    for (const n of this.numbers) n.visible = false;
     this.beginIcons();
     this.endIcons();
     for (const p of h.points) {
@@ -476,7 +478,15 @@ export class MapRenderer {
       this.labels.push(t);
       this.labelLayer.addChild(t);
     }
+    while (this.numbers.length < P) {
+      const t = new Text({ text: "", style: { fontFamily: "Barlow Condensed, system-ui, sans-serif", fontWeight: "700", fontSize: 44, fill: 0x0a0d12 } });
+      t.anchor.set(0.5, 0.52);
+      this.numbers.push(t);
+      this.topLayer.addChild(t);
+    }
     for (const l of this.labels) l.visible = false;
+    for (const n of this.numbers) n.visible = false;
+    const nums = playerNumbers(replay);
     for (const f of s.frames) {
       if (!(f.flags & FLAG_ALIVE)) continue;
       const [x, y] = this.toScreen(f.x, f.y, f.z);
@@ -504,12 +514,21 @@ export class MapRenderer {
         .moveTo(x, y - rr)
         .arc(x, y, rr, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2 * f.health) / 100)
         .stroke({ width: 2 * inv, color: f.health >= 100 ? mix(color, 0xffffff, 0.35) : hpColor(f.health), alpha: dim });
-      // Body. Blind players flash white and fade back to their team colour.
+      // Body: team-coloured disc with a soft top highlight and the player's number.
+      // Blind players flash white and fade back to their team colour.
       const bl = s.blind.get(f.index);
       const flash = bl ? Math.min(1, bl.remaining / 1.5) : 0;
       const body = flash > 0 ? mix(color, 0xffffff, flash) : color;
-      dots.circle(x, y, r).fill({ color: body, alpha: dim });
-      dots.circle(x, y, r * 0.42).fill({ color: mix(body, 0x000000, 0.35), alpha: 0.9 * dim });
+      dots.circle(x, y, r).fill({ color: mix(body, 0x000000, 0.18), alpha: dim });
+      dots.circle(x, y - r * 0.12, r * 0.86).fill({ color: body, alpha: dim });
+      dots.circle(x, y - r * 0.38, r * 0.5).fill({ color: 0xffffff, alpha: 0.16 * dim });
+      dots.circle(x, y, r).stroke({ width: 1 * inv, color: 0xffffff, alpha: 0.35 * dim });
+      const num = this.numbers[f.index];
+      num.visible = true;
+      num.text = String(nums.get(f.index) ?? "");
+      num.alpha = dim;
+      num.scale.set((r * 1.45) / 44);
+      num.position.set(x, y);
       // Aim pointer: a bright notch outside the ring in the facing direction.
       const tip = r + 11 * inv;
       const base = r + 3.8 * inv;

@@ -3,6 +3,7 @@ import type { ViewState } from "../state";
 import { Skull } from "./icons";
 import { GameIcon, iconForWeaponName } from "./GameIcon";
 import { roundFlashStats } from "../stats";
+import { playerNumbers } from "../heatmap";
 
 interface Props {
   replay: Replay;
@@ -14,10 +15,11 @@ interface Props {
 
 export function TeamPanel({ replay, state, team, selected, onSelect }: Props) {
   const side = team === TEAM_CT ? "ct" : "t";
-  const players = state.frames.filter((f) => f.team === team).sort((a, b) => a.index - b.index);
+  const players = state.frames.filter((f) => f.team === team).sort((a, b) => (playerNumbers(replay).get(a.index) ?? 0) - (playerNumbers(replay).get(b.index) ?? 0));
   const killsBy = new Map<number, number>();
   for (const k of state.kills) if (k.attacker >= 0 && k.attacker !== k.victim) killsBy.set(k.attacker, (killsBy.get(k.attacker) ?? 0) + 1);
   const flashes = roundFlashStats(replay, state.round, state.tick);
+  const nums = playerNumbers(replay);
   const alive = players.filter((f) => f.flags & FLAG_ALIVE).length;
   const teamMoney = players.reduce((s, f) => s + f.money, 0);
   return (
@@ -46,6 +48,7 @@ export function TeamPanel({ replay, state, team, selected, onSelect }: Props) {
             <span className="cs2v-card-hp">{isAlive ? hp : <Skull />}</span>
             <span className="cs2v-card-body">
               <span className="cs2v-card-top">
+                <span className="cs2v-card-num">{nums.get(f.index)}</span>
                 <span className="cs2v-card-name">{replay.players[f.index].name}</span>
                 {rk > 0 && (
                   <span className="cs2v-card-kills" title={`${rk} kill${rk > 1 ? "s" : ""} this round`}>

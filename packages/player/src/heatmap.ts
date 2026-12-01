@@ -145,3 +145,17 @@ export function renderHeatCanvas(points: [number, number][], width: number, heig
   ctx.putImageData(img, 0, 0);
   return canvas;
 }
+
+const numberCache = new WeakMap<Replay, Map<number, number>>();
+
+/** Fixed 1–5 number per player within their team, for the whole match (follows teams across halves). */
+export function playerNumbers(replay: Replay): Map<number, number> {
+  let m = numberCache.get(replay);
+  if (!m) {
+    const { a, b } = teamsOf(replay);
+    m = new Map();
+    for (const team of [a, b]) [...team].sort((x, y) => x - y).forEach((p, i) => m!.set(p, i + 1));
+    numberCache.set(replay, m);
+  }
+  return m;
+}

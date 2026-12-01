@@ -422,3 +422,6 @@
 .cs2v-legend-badge { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid; background: #0a0d12; }
 .cs2v-ins-nade { display: inline-flex; width: auto; height: auto; align-items: center; justify-content: center; }
 .cs2v-ins-nades .cs2v-ins-nade { width: auto; height: 22px; }
+.cs2v-card-num { flex: none; display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--c); color: #0a0d12; font: 700 13px/1 var(--cond); box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.18), 0 0 0 1px rgba(255, 255, 255, 0.25); }
+.cs2v-card.dead .cs2v-card-num { background: #3a404b; color: #8b95a7; }
+.cs2v-team.ct .cs2v-card-top { flex-direction: row-reverse; }
