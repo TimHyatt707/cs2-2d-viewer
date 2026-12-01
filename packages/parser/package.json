@@ -1,0 +1,20 @@
+{
+  "name": "@cs2v/parser",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./build": "./src/build-replay.ts",
+    "./wasm/*": "./wasm/*"
+  },
+  "scripts": {
+    "typecheck": "tsc -p .",
+    "parse": "node --max-old-space-size=8000 --import tsx scripts/parse-file.ts"
+  },
+  "dependencies": {
+    "@cs2v/replay-format": "workspace:*"
+  }
+}

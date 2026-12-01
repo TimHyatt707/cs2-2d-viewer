@@ -1,0 +1,7 @@
+node_modules/
+dist/
+crates/parser-wasm/target/
+crates/parser-wasm/vendor/
+*.dem
+*.dem.bz2
+.DS_Store

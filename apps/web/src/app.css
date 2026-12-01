@@ -1,0 +1,26 @@
+* { box-sizing: border-box; }
+html, body, #root { margin: 0; height: 100%; }
+body { background: #0b0e13; color: #e6e9ee; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+.app-viewer { height: 100vh; }
+.landing { min-height: 100%; display: flex; flex-direction: column; align-items: center; padding: 8vh 20px 40px; gap: 18px; }
+.landing.dragging .drop { border-color: #5b9bf0; background: #5b9bf014; }
+h1 { margin: 0; font-size: 30px; letter-spacing: -0.02em; }
+.lede { margin: 0; color: #8a94a3; text-align: center; max-width: 560px; }
+.drop { width: min(620px, 100%); min-height: 220px; border: 2px dashed #2c3644; border-radius: 14px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; cursor: pointer; transition: border-color 0.15s, background 0.15s; text-align: center; padding: 24px; }
+.drop:hover { border-color: #3f4d60; }
+.drop.busy { cursor: progress; }
+.drop input { display: none; }
+.drop b { font-size: 18px; }
+.drop span, .drop small { color: #8a94a3; }
+.drop-icon { font-size: 40px; color: #5b9bf0; }
+.progress { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.spinner { width: 34px; height: 34px; border: 3px solid #2c3644; border-top-color: #5b9bf0; border-radius: 50%; animation: spin 0.9s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.error { width: min(620px, 100%); background: #3a1418; border: 1px solid #6b2229; color: #ffb4b0; padding: 10px 14px; border-radius: 8px; }
+.where { width: min(620px, 100%); background: #131820; border: 1px solid #222a35; border-radius: 12px; padding: 14px 18px; }
+.where p { margin: 6px 0; color: #c2c9d3; }
+.where .muted { color: #8a94a3; font-size: 13px; }
+.copy { display: flex; gap: 8px; align-items: center; background: #0b0e13; border: 1px solid #222a35; border-radius: 8px; padding: 6px 6px 6px 10px; }
+.copy code { flex: 1; font-size: 12px; overflow-x: auto; white-space: nowrap; color: #e0a33a; }
+.copy button { background: #1b222c; color: #e6e9ee; border: 1px solid #2c3644; border-radius: 6px; padding: 4px 12px; cursor: pointer; }
+.landing-foot { color: #5d6672; font-size: 12px; text-align: center; max-width: 620px; margin-top: auto; }

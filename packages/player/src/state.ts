@@ -1,0 +1,74 @@
+import {
+  framesAt,
+  roundIndexAt,
+  type BombEvent,
+  type KillEvent,
+  type PlayerFrame,
+  type Replay,
+  type Round,
+} from "@cs2v/replay-format";
+
+export type BombState =
+  | { kind: "carried"; player: number }
+  | { kind: "dropped" | "planted" | "defused" | "exploded"; pos: [number, number, number]; tick: number }
+  | null;
+
+export interface ViewState {
+  tick: number;
+  roundIndex: number;
+  round: Round;
+  frames: PlayerFrame[];
+  bomb: BombState;
+  /** Kills in this round up to now. */
+  kills: KillEvent[];
+}
+
+export function viewStateAt(replay: Replay, tick: number): ViewState {
+  const roundIndex = roundIndexAt(replay, tick);
+  const round = replay.rounds[roundIndex];
+  const frames = framesAt(replay, round, tick);
+  const kills: KillEvent[] = [];
+  let bomb: BombState = null;
+  for (const e of round.events) {
+    if (e.tick > tick) break;
+    if (e.type === "kill") kills.push(e);
+    else if (e.type === "bomb") bomb = applyBomb(bomb, e);
+  }
+  return { tick, roundIndex, round, frames, bomb, kills };
+}
+
+function applyBomb(prev: BombState, e: BombEvent): BombState {
+  switch (e.action) {
+    case "pickup":
+      return { kind: "carried", player: e.player };
+    case "drop":
+    case "plant":
+    case "defuse":
+    case "explode": {
+      const kind = e.action === "drop" ? "dropped" : e.action === "plant" ? "planted" : e.action === "defuse" ? "defused" : "exploded";
+      const pos = e.pos ?? (prev && "pos" in prev ? prev.pos : null);
+      return pos ? { kind, pos, tick: e.tick } : prev;
+    }
+  }
+}
+
+export const ROUND_SECONDS = 115;
+export const BOMB_SECONDS = 40;
+
+/** Clock text for the top bar: freeze time, round time, or bomb timer. */
+export function roundClock(replay: Replay, s: ViewState): { label: string; text: string; urgent: boolean } {
+  const rate = replay.meta.tickRate;
+  const { round, tick, bomb } = s;
+  if (round.endTick >= 0 && tick >= round.endTick) return { label: "Round over", text: "", urgent: false };
+  if (tick < round.freezeEndTick) return { label: "Freeze time", text: fmt((round.freezeEndTick - tick) / rate), urgent: false };
+  if (bomb?.kind === "planted") {
+    const left = BOMB_SECONDS - (tick - bomb.tick) / rate;
+    return { label: "Bomb", text: fmt(Math.max(0, left)), urgent: true };
+  }
+  return { label: "", text: fmt(Math.max(0, ROUND_SECONDS - (tick - round.freezeEndTick) / rate)), urgent: false };
+}
+
+export function fmt(seconds: number): string {
+  const s = Math.ceil(seconds);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
