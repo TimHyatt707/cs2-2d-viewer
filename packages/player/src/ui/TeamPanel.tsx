@@ -1,5 +1,6 @@
 import { FLAG_ALIVE, FLAG_DEFUSER, FLAG_HELMET, TEAM_CT, type Replay } from "@cs2v/replay-format";
 import type { ViewState } from "../state";
+import { Bomb, Helmet, Kit, Shield, Skull } from "./icons";
 
 interface Props {
   replay: Replay;
@@ -11,40 +12,66 @@ interface Props {
 
 export function TeamPanel({ replay, state, team, selected, onSelect }: Props) {
   const side = team === TEAM_CT ? "ct" : "t";
-  const clan = team === TEAM_CT ? state.round.clanCT : state.round.clanT;
-  const players = state.frames.filter((f) => f.team === team).sort((a, b) => b.money - a.money || a.index - b.index);
+  const players = state.frames.filter((f) => f.team === team).sort((a, b) => a.index - b.index);
   const killsBy = new Map<number, number>();
-  for (const k of state.kills) if (k.attacker >= 0) killsBy.set(k.attacker, (killsBy.get(k.attacker) ?? 0) + 1);
+  for (const k of state.kills) if (k.attacker >= 0 && k.attacker !== k.victim) killsBy.set(k.attacker, (killsBy.get(k.attacker) ?? 0) + 1);
+  const alive = players.filter((f) => f.flags & FLAG_ALIVE).length;
+  const teamMoney = players.reduce((s, f) => s + f.money, 0);
   return (
-    <div className={`cs2v-team cs2v-${side}`}>
-      <div className="cs2v-team-head">
-        <span className="cs2v-side">{team === TEAM_CT ? "CT" : "T"}</span>
-        <span className="cs2v-clan">{clan || (team === TEAM_CT ? "Counter-Terrorists" : "Terrorists")}</span>
+    <div className={`cs2v-team ${side}`}>
+      <div className="cs2v-team-meta">
+        <span>
+          <b>{alive}</b> alive
+        </span>
+        <span>${teamMoney.toLocaleString("en-US")}</span>
       </div>
       {players.map((f) => {
-        const alive = (f.flags & FLAG_ALIVE) !== 0;
+        const isAlive = (f.flags & FLAG_ALIVE) !== 0;
         const weapon = replay.weapons[f.weapon] ?? "";
         const hasBomb = state.bomb?.kind === "carried" && state.bomb.player === f.index;
-        const roundKills = killsBy.get(f.index) ?? 0;
+        const rk = killsBy.get(f.index) ?? 0;
+        const hp = isAlive ? f.health : 0;
         return (
           <button
             key={f.index}
-            className={`cs2v-player${alive ? "" : " dead"}${selected === f.index ? " selected" : ""}`}
+            className={`cs2v-card${isAlive ? "" : " dead"}${selected === f.index ? " selected" : ""}${hp > 0 && hp <= 25 ? " low" : ""}`}
             onClick={() => onSelect(selected === f.index ? -1 : f.index)}
           >
-            <div className="cs2v-hp" style={{ width: `${alive ? f.health : 0}%` }} />
-            <div className="cs2v-row">
-              <span className="cs2v-hpnum">{alive ? f.health : "✕"}</span>
-              <span className="cs2v-name">{replay.players[f.index].name}</span>
-              {roundKills > 0 && <span className="cs2v-rk" title="Kills this round">{"●".repeat(Math.min(roundKills, 5))}</span>}
-              <span className="cs2v-money">${f.money}</span>
-            </div>
-            <div className="cs2v-row cs2v-sub">
-              <span title="Armor">{f.armor > 0 ? (f.flags & FLAG_HELMET ? "⛑ " : "🛡 ") + f.armor : ""}</span>
-              {f.flags & FLAG_DEFUSER ? <span title="Defuse kit">✂</span> : null}
-              {hasBomb && <span className="cs2v-c4" title="Carrying the bomb">C4</span>}
-              <span className="cs2v-weapon">{alive ? weapon : ""}</span>
-            </div>
+            <span className="cs2v-card-hp">{isAlive ? hp : <Skull />}</span>
+            <span className="cs2v-card-body">
+              <span className="cs2v-card-top">
+                <span className="cs2v-card-name">{replay.players[f.index].name}</span>
+                {rk > 0 && (
+                  <span className="cs2v-card-kills" title={`${rk} kill${rk > 1 ? "s" : ""} this round`}>
+                    {Array.from({ length: Math.min(rk, 5) }, (_, i) => (
+                      <i key={i} />
+                    ))}
+                  </span>
+                )}
+                <span className="cs2v-card-money">${f.money.toLocaleString("en-US")}</span>
+              </span>
+              <span className="cs2v-card-bottom">
+                {isAlive && f.armor > 0 && (
+                  <span className="cs2v-ico" title={f.flags & FLAG_HELMET ? "Kevlar + helmet" : "Kevlar"}>
+                    {f.flags & FLAG_HELMET ? <Helmet /> : <Shield />}
+                  </span>
+                )}
+                {isAlive && f.flags & FLAG_DEFUSER ? (
+                  <span className="cs2v-ico kit" title="Defuse kit">
+                    <Kit />
+                  </span>
+                ) : null}
+                {hasBomb && (
+                  <span className="cs2v-ico c4" title="Carrying the bomb">
+                    <Bomb />
+                  </span>
+                )}
+                <span className="cs2v-card-weapon">{isAlive ? weapon : ""}</span>
+              </span>
+            </span>
+            <span className="cs2v-card-bar">
+              <i style={{ width: `${hp}%` }} />
+            </span>
           </button>
         );
       })}

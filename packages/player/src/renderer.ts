@@ -4,16 +4,16 @@ import type { MapInfo } from "@cs2v/map-data";
 import type { ViewState } from "./state";
 
 export const COLORS = {
-  t: 0xe0a33a,
-  ct: 0x5b9bf0,
+  t: 0xf5a524,
+  ct: 0x4da3ff,
   bg: 0x0b0e13,
   bomb: 0xff4040,
   tracer: 0xfff3b0,
   selected: 0xffffff,
 };
 
-const DOT = 9;
-const CONE_LEN = 30;
+const DOT = 8;
+const CONE_LEN = 34;
 const CONE_HALF = (28 * Math.PI) / 180;
 const TRACER_TICKS = 6;
 const TRACER_LEN = 1200; // world units when no hit
@@ -41,14 +41,20 @@ export class MapRenderer {
   private ready: Promise<void>;
   selected = -1;
 
-  constructor(private host: HTMLElement) {
+  constructor(
+    private host: HTMLElement,
+    /** Screen space covered by overlay panels; the map is framed inside what's left. */
+    private insets = { left: 0, right: 0, top: 0, bottom: 0 },
+  ) {
     this.ready = this.init();
   }
 
   private async init() {
+    // Labels are drawn in Barlow Condensed; make sure it's loaded before the first text render.
+    await document.fonts?.load('600 28px "Barlow Condensed"').catch(() => undefined);
     await this.app.init({
       resizeTo: this.host,
-      background: COLORS.bg,
+      backgroundAlpha: 0,
       antialias: true,
       autoDensity: true,
       resolution: Math.min(2, window.devicePixelRatio || 1),
@@ -109,15 +115,20 @@ export class MapRenderer {
   /** Fits the radar(s) to the canvas and resets zoom. */
   fit() {
     if (!this.app.renderer) return;
-    const w = this.app.screen.width;
-    const h = this.app.screen.height;
+    // Drop side insets on narrow screens, where the panels move below the map.
+    const ins = this.app.screen.width > 1100 ? this.insets : { left: 0, right: 0, top: this.insets.top, bottom: this.insets.bottom };
+    const w = this.app.screen.width - ins.left - ins.right;
+    const h = this.app.screen.height - ins.top - ins.bottom;
     const f = this.focus ?? { x0: 0, y0: 0, x1: RADAR_SIZE * this.levels, y1: RADAR_SIZE };
     const cw = f.x1 - f.x0;
     const ch = f.y1 - f.y0;
     this.fitScale = Math.min(w / cw, h / ch) * 0.98;
     this.zoom = 1;
     this.world.scale.set(this.fitScale);
-    this.world.position.set((w - cw * this.fitScale) / 2 - f.x0 * this.fitScale, (h - ch * this.fitScale) / 2 - f.y0 * this.fitScale);
+    this.world.position.set(
+      ins.left + (w - cw * this.fitScale) / 2 - f.x0 * this.fitScale,
+      ins.top + (h - ch * this.fitScale) / 2 - f.y0 * this.fitScale,
+    );
   }
 
   private bindCamera() {
@@ -172,8 +183,9 @@ export class MapRenderer {
       const [x, y] = this.toScreen(...k.victimPos);
       const victimTeam = s.frames.find((f) => f.index === k.victim)?.team;
       const c = victimTeam === TEAM_CT ? COLORS.ct : COLORS.t;
-      const r = 5 * inv;
-      fx.moveTo(x - r, y - r).lineTo(x + r, y + r).moveTo(x + r, y - r).lineTo(x - r, y + r).stroke({ width: 2.5 * inv, color: c, alpha: 0.75 });
+      const r = 4.5 * inv;
+      fx.circle(x, y, r * 1.9).fill({ color: 0x000000, alpha: 0.35 });
+      fx.moveTo(x - r, y - r).lineTo(x + r, y + r).moveTo(x + r, y - r).lineTo(x - r, y + r).stroke({ width: 2.2 * inv, color: c, alpha: 0.85, cap: "round" });
     }
 
     // Shot tracers: from the shooter along their view; end on the victim if the shot hit.
@@ -211,7 +223,7 @@ export class MapRenderer {
 
     // Players.
     while (this.labels.length < P) {
-      const t = new Text({ text: "", style: { fontFamily: "system-ui, sans-serif", fontSize: 26, fill: 0xffffff, stroke: { color: 0x000000, width: 5 } } });
+      const t = new Text({ text: "", style: { fontFamily: "Barlow Condensed, system-ui, sans-serif", fontWeight: "600", fontSize: 28, letterSpacing: 1, fill: 0xffffff, stroke: { color: 0x05070a, width: 6, join: "round" } } });
       t.anchor.set(0.5, 0);
       this.labels.push(t);
       this.labelLayer.addChild(t);
@@ -224,15 +236,19 @@ export class MapRenderer {
       const a = (-f.yaw * Math.PI) / 180; // screen y points down
       const r = DOT * inv;
       const cl = CONE_LEN * inv;
-      dots
-        .moveTo(x, y)
-        .lineTo(x + Math.cos(a - CONE_HALF) * cl, y + Math.sin(a - CONE_HALF) * cl)
-        .arc(x, y, cl, a - CONE_HALF, a + CONE_HALF)
-        .lineTo(x, y)
-        .fill({ color, alpha: 0.28 });
+      // Glow, then view cone (two layers fake a fade-out).
+      dots.circle(x, y, r * 2.4).fill({ color, alpha: 0.12 });
+      for (const [len, alpha] of [[cl, 0.16], [cl * 0.6, 0.22]] as const) {
+        dots
+          .moveTo(x, y)
+          .lineTo(x + Math.cos(a - CONE_HALF) * len, y + Math.sin(a - CONE_HALF) * len)
+          .arc(x, y, len, a - CONE_HALF, a + CONE_HALF)
+          .lineTo(x, y)
+          .fill({ color, alpha });
+      }
       // Flash: dot fades to white while blind.
       const flash = Math.min(1, f.flash / 30);
-      dots.circle(x, y, r).fill({ color: flash > 0 ? mix(color, 0xffffff, flash) : color }).stroke({ width: 1.5 * inv, color: 0x000000, alpha: 0.9 });
+      dots.circle(x, y, r).fill({ color: flash > 0 ? mix(color, 0xffffff, flash) : color }).stroke({ width: 2 * inv, color: 0x0a0d12, alpha: 0.95 });
       // HP ring.
       if (f.health < 100) {
         const rr = r + 2.5 * inv;
@@ -249,6 +265,7 @@ export class MapRenderer {
       const label = this.labels[f.index];
       label.visible = true;
       label.text = replay.players[f.index].name;
+      label.alpha = this.selected < 0 || this.selected === f.index ? 1 : 0.55;
       label.scale.set(0.5 * inv);
       label.position.set(x, y + r + 2 * inv);
     }

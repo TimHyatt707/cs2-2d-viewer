@@ -3,6 +3,8 @@ import { DemoParser, type ParseProgress } from "@cs2v/parser";
 import { ReplayViewer } from "@cs2v/player";
 import type { Replay } from "@cs2v/replay-format";
 import { prettyMapName, getMap } from "@cs2v/map-data";
+import "@fontsource/barlow-condensed/700.css";
+import "@fontsource-variable/inter";
 import { ACCEPT, DEFAULT_DEMO_FOLDER, pickFromDataTransfer, readDemoFile } from "./demo-source/web";
 
 type Status =
@@ -74,6 +76,8 @@ export function App() {
   }
 
   const busy = status.kind === "reading" || status.kind === "parsing";
+  const stages = ["header", "positions", "events", "building"];
+  const stageIdx = status.kind === "parsing" && status.progress ? stages.indexOf(status.progress.stage) : -1;
   return (
     <div
       className={`landing${dragging ? " dragging" : ""}`}
@@ -86,8 +90,21 @@ export function App() {
       }}
       onDrop={onDrop}
     >
-      <h1>CS2 2D Replay Viewer</h1>
-      <p className="lede">Watch any CS2 match from above. Your demo is parsed right here in the browser and never uploaded.</p>
+      <div className="bg-grid" />
+      <div className="bg-glow t" />
+      <div className="bg-glow ct" />
+
+      <header className="hero">
+        <div className="eyebrow">
+          <span className="dot" /> CS2 demo viewer
+        </div>
+        <h1>
+          Rewatch every round
+          <br />
+          <span>from above.</span>
+        </h1>
+        <p className="lede">Drop a demo and watch the match play out in 2D. Everything runs in your browser. Nothing gets uploaded.</p>
+      </header>
 
       <label className={`drop${busy ? " busy" : ""}`}>
         <input
@@ -100,48 +117,66 @@ export function App() {
             e.target.value = "";
           }}
         />
-        {status.kind === "parsing" ? (
-          <div className="progress">
-            <div className="spinner" />
-            <b>{status.name}</b>
-            <span>
-              {status.progress ? STAGE_TEXT[status.progress.stage] : "Starting the parser"} · {elapsed.toFixed(0)} s
-            </span>
-            <small>{status.sizeMb.toFixed(0)} MB demo. A full match usually takes 10 to 30 seconds.</small>
-          </div>
-        ) : status.kind === "reading" ? (
-          <div className="progress">
-            <div className="spinner" />
-            <b>Opening {status.name}</b>
-          </div>
-        ) : (
-          <>
-            <div className="drop-icon">⤓</div>
-            <b>Drop a demo here</b>
-            <span>or click to choose a .dem file (.dem.bz2, .dem.gz and .zip work too)</span>
-          </>
-        )}
+        <div className="drop-inner">
+          {status.kind === "parsing" || status.kind === "reading" ? (
+            <div className="progress">
+              <div className="radar-spin">
+                <i />
+              </div>
+              <b>{status.name}</b>
+              <div className="steps">
+                {stages.map((s, i) => (
+                  <span key={s} className={i < stageIdx ? "done" : i === stageIdx ? "on" : ""}>
+                    {STAGE_SHORT[s]}
+                  </span>
+                ))}
+              </div>
+              <small>
+                {status.kind === "parsing" ? `${status.sizeMb.toFixed(0)} MB · ${elapsed.toFixed(0)} s · ` : ""}
+                {status.kind === "parsing" && status.progress ? STAGE_TEXT[status.progress.stage] : "Opening the file"}
+              </small>
+            </div>
+          ) : (
+            <>
+              <div className="drop-icon">
+                <svg viewBox="0 0 24 24" width="30" height="30" fill="currentColor" aria-hidden>
+                  <path d="M11 3h2v10.2l3.6-3.6 1.4 1.4-6 6-6-6 1.4-1.4 3.6 3.6V3ZM4 19h16v2H4z" />
+                </svg>
+              </div>
+              <b>{dragging ? "Let go to load it" : "Drop a .dem file here"}</b>
+              <span>
+                or <u>browse your files</u>. Zipped demos (.zip, .bz2, .gz) work too
+              </span>
+            </>
+          )}
+        </div>
       </label>
 
       {status.kind === "error" && <div className="error">{status.message}</div>}
 
       <div className="where">
-        <b>Where are my demos?</b>
-        <p>
-          In CS2, open <i>Watch → Your Matches</i> and download a match. CS2 saves it here; paste this path into the
-          file dialog's address bar:
-        </p>
+        <div className="where-head">
+          <b>Where are my demos?</b>
+          <span>
+            In CS2: <i>Watch → Your Matches → Download</i>
+          </span>
+        </div>
         <CopyPath path={DEFAULT_DEMO_FOLDER} />
-        <p className="muted">If your Steam library is on another drive, use that drive's SteamLibrary folder instead.</p>
+        <p>Paste this path into the file picker's address bar. If Steam is on another drive, look in that drive's SteamLibrary folder.</p>
       </div>
 
-      <footer className="landing-foot">
-        Maps: {["de_mirage", "de_inferno", "de_dust2", "de_nuke", "de_ancient", "de_anubis", "de_train", "de_overpass", "de_vertigo"].map(prettyMapName).join(", ")}.
-        Radar images © Valve Corporation. Not affiliated with Valve.
-      </footer>
+      <div className="maps">
+        {MAPS.map((m) => (
+          <span key={m}>{prettyMapName(m)}</span>
+        ))}
+      </div>
+      <footer className="landing-foot">Free and non-commercial. Radar images © Valve Corporation. Not affiliated with Valve.</footer>
     </div>
   );
 }
+
+const MAPS = ["de_mirage", "de_inferno", "de_dust2", "de_nuke", "de_ancient", "de_anubis", "de_train", "de_overpass", "de_vertigo"];
+const STAGE_SHORT: Record<string, string> = { header: "Header", positions: "Positions", events: "Events", building: "Replay" };
 
 function CopyPath({ path }: { path: string }) {
   const [copied, setCopied] = useState(false);

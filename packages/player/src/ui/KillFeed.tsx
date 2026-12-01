@@ -1,8 +1,9 @@
 import { TEAM_CT, type Replay } from "@cs2v/replay-format";
 import type { ViewState } from "../state";
 import { weaponLabel } from "./weapons";
+import { Headshot } from "./icons";
 
-const SHOW_SECONDS = 6;
+const SHOW_SECONDS = 7;
 
 export function KillFeed({ replay, state }: { replay: Replay; state: ViewState }) {
   const rate = replay.meta.tickRate;
@@ -12,27 +13,29 @@ export function KillFeed({ replay, state }: { replay: Replay; state: ViewState }
   const cls = (i: number) => (teamOf.get(i) === TEAM_CT ? "ct" : "t");
   return (
     <div className="cs2v-killfeed">
-      {recent.map((k, i) => (
-        <div key={`${k.tick}-${k.victim}-${i}`} className="cs2v-kill">
-          {k.attacker >= 0 && k.attacker !== k.victim && <span className={cls(k.attacker)}>{name(k.attacker)}</span>}
-          {k.assister >= 0 && (
-            <span className={`${cls(k.assister)} cs2v-assist`}>
-              {" + "}
-              {k.flashAssist ? "⚡" : ""}
-              {name(k.assister)}
+      {recent.map((k, i) => {
+        const fresh = state.tick - k.tick < rate * 0.6;
+        return (
+          <div key={`${k.tick}-${k.victim}-${i}`} className={`cs2v-kill${fresh ? " fresh" : ""}${k.headshot ? " hs" : ""}`}>
+            {k.attacker >= 0 && k.attacker !== k.victim && <span className={cls(k.attacker)}>{name(k.attacker)}</span>}
+            {k.assister >= 0 && (
+              <span className={`${cls(k.assister)} cs2v-assist`}>
+                + {k.flashAssist ? "⚡" : ""}
+                {name(k.assister)}
+              </span>
+            )}
+            <span className="cs2v-kw">
+              {k.attackerBlind && <em title="Attacker was blind">blind</em>}
+              {weaponLabel(k.weapon)}
+              {k.noscope && <em title="No-scope">noscope</em>}
+              {k.throughSmoke && <em title="Through smoke">smoke</em>}
+              {k.wallbang && <em title="Wallbang">wall</em>}
+              {k.headshot && <Headshot className="cs2v-hs" />}
             </span>
-          )}
-          <span className="cs2v-kw">
-            {k.attackerBlind ? "◐ " : ""}
-            {weaponLabel(k.weapon)}
-            {k.noscope ? " ⌀" : ""}
-            {k.throughSmoke ? " ☁" : ""}
-            {k.wallbang ? " ⇶" : ""}
-            {k.headshot ? " ⌖" : ""}
-          </span>
-          <span className={cls(k.victim)}>{name(k.victim)}</span>
-        </div>
-      ))}
+            <span className={cls(k.victim)}>{name(k.victim)}</span>
+          </div>
+        );
+      })}
     </div>
   );
 }

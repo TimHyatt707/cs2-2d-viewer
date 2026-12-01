@@ -1,7 +1,9 @@
+import { useRef } from "react";
 import { TEAM_CT, TEAM_T, roundEndLabel, type Replay } from "@cs2v/replay-format";
 import type { PlaybackClock } from "../clock";
 import type { ViewState } from "../state";
 import { fmt } from "../state";
+import { Back5, Fwd5, Next, Pause, Play, Prev, RoundEndIcon } from "./icons";
 
 const SPEEDS = [0.25, 0.5, 1, 2, 4, 8];
 
@@ -17,70 +19,103 @@ interface Props {
 export function Timeline({ replay, clock, state, playing, speed, onChange }: Props) {
   const r = state.round;
   const span = Math.max(1, r.lastTick - r.startTick);
-  const pct = (t: number) => `${((t - r.startTick) / span) * 100}%`;
+  const frac = (t: number) => Math.max(0, Math.min(1, (t - r.startTick) / span));
+  const pct = (t: number) => `${frac(t) * 100}%`;
   const rate = replay.meta.tickRate;
+  const track = useRef<HTMLDivElement>(null);
   const goRound = (i: number) => {
     const target = replay.rounds[Math.max(0, Math.min(replay.rounds.length - 1, i))];
     clock.seek(target.freezeEndTick - 3 * rate);
     onChange();
   };
+  const seekFromPointer = (clientX: number) => {
+    const el = track.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const k = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+    clock.seek(r.startTick + k * span);
+    onChange();
+  };
+  const half = (n: number) => n === 13 || (n > 24 && (n - 25) % 3 === 0);
+
   return (
-    <div className="cs2v-timeline">
+    <div className="cs2v-dock">
       <div className="cs2v-controls">
-        <button onClick={() => goRound(state.roundIndex - 1)} title="Previous round ([)">⏮</button>
-        <button onClick={() => (clock.skip(-5), onChange())} title="Back 5 s (←)">−5s</button>
-        <button className="cs2v-play" onClick={() => (clock.toggle(), onChange())} title="Play / pause (space)">
-          {playing ? "❚❚" : "▶"}
-        </button>
-        <button onClick={() => (clock.skip(5), onChange())} title="Forward 5 s (→)">+5s</button>
-        <button onClick={() => goRound(state.roundIndex + 1)} title="Next round (])">⏭</button>
-        <select value={speed} onChange={(e) => (clock.setSpeed(Number(e.target.value)), onChange())} title="Speed (↑ ↓)">
-          {SPEEDS.map((s) => (
-            <option key={s} value={s}>
-              {s}×
-            </option>
-          ))}
-        </select>
-        <span className="cs2v-time">
-          {fmt((state.tick - r.startTick) / rate)} / {fmt(span / rate)}
-        </span>
-        <span className="cs2v-result">
-          {r.winner ? `${r.winner === TEAM_CT ? "CT" : "T"} win: ${roundEndLabel(r.reason)}` : ""}
-        </span>
-      </div>
-      <div className="cs2v-scrub">
-        <input
-          type="range"
-          min={r.startTick}
-          max={r.lastTick}
-          step={1}
-          value={Math.round(state.tick)}
-          onChange={(e) => (clock.seek(Number(e.target.value)), onChange())}
-        />
-        <div className="cs2v-marks">
-          <div className="cs2v-mark freeze" style={{ left: pct(r.freezeEndTick) }} title="Freeze time ends" />
-          {r.events.map((e, i) =>
-            e.type === "kill" ? (
-              <div key={i} className="cs2v-mark kill" style={{ left: pct(e.tick) }} title={`${replay.players[e.victim]?.name ?? ""} died`} />
-            ) : e.type === "bomb" && (e.action === "plant" || e.action === "defuse" || e.action === "explode") ? (
-              <div key={i} className={`cs2v-mark bomb ${e.action}`} style={{ left: pct(e.tick) }} title={`Bomb ${e.action}`} />
-            ) : null,
-          )}
-          {r.endTick >= 0 && <div className="cs2v-mark end" style={{ left: pct(r.endTick) }} title="Round end" />}
+        <div className="cs2v-transport">
+          <button onClick={() => goRound(state.roundIndex - 1)} title="Previous round ( [ )">
+            <Prev />
+          </button>
+          <button onClick={() => (clock.skip(-5), onChange())} title="Back 5 s (←)">
+            <Back5 />
+          </button>
+          <button className="cs2v-play" onClick={() => (clock.toggle(), onChange())} title="Play / pause (space)">
+            {playing ? <Pause /> : <Play />}
+          </button>
+          <button onClick={() => (clock.skip(5), onChange())} title="Forward 5 s (→)">
+            <Fwd5 />
+          </button>
+          <button onClick={() => goRound(state.roundIndex + 1)} title="Next round ( ] )">
+            <Next />
+          </button>
         </div>
+        <div className="cs2v-speeds" title="Speed (↑ ↓)">
+          {SPEEDS.map((s) => (
+            <button key={s} className={s === speed ? "on" : ""} onClick={() => (clock.setSpeed(s), onChange())}>
+              {s}×
+            </button>
+          ))}
+        </div>
+        <span className="cs2v-time">
+          <b>{fmt((state.tick - r.startTick) / rate)}</b> / {fmt(span / rate)}
+        </span>
+        {r.winner ? (
+          <span className={`cs2v-result ${r.winner === TEAM_CT ? "ct" : "t"}`}>
+            <RoundEndIcon reason={r.reason} />
+            {r.winner === TEAM_CT ? "CT" : "T"} win · {roundEndLabel(r.reason)}
+          </span>
+        ) : null}
       </div>
+
+      <div
+        className="cs2v-track"
+        ref={track}
+        onPointerDown={(e) => {
+          e.currentTarget.setPointerCapture(e.pointerId);
+          seekFromPointer(e.clientX);
+        }}
+        onPointerMove={(e) => {
+          if (e.buttons & 1) seekFromPointer(e.clientX);
+        }}
+      >
+        <div className="cs2v-track-freeze" style={{ width: pct(r.freezeEndTick) }} />
+        <div className="cs2v-track-fill" style={{ width: pct(state.tick) }} />
+        {r.events.map((e, i) =>
+          e.type === "kill" ? (
+            <i key={i} className={`cs2v-pip kill ${victimSide(state, e.victim)}`} style={{ left: pct(e.tick) }} title={`${replay.players[e.victim]?.name ?? ""} died`} />
+          ) : e.type === "bomb" && (e.action === "plant" || e.action === "defuse" || e.action === "explode") ? (
+            <i key={i} className={`cs2v-pip bomb ${e.action}`} style={{ left: pct(e.tick) }} title={`Bomb ${e.action === "plant" ? "planted" : e.action === "defuse" ? "defused" : "exploded"}`} />
+          ) : null,
+        )}
+        <div className="cs2v-thumb" style={{ left: pct(state.tick) }} />
+      </div>
+
       <div className="cs2v-rounds">
         {replay.rounds.map((rd, i) => (
           <button
             key={rd.number}
-            className={`cs2v-round ${rd.winner === TEAM_T ? "t" : rd.winner === TEAM_CT ? "ct" : ""}${i === state.roundIndex ? " current" : ""}${rd.number === 13 || (rd.number > 24 && (rd.number - 25) % 3 === 0) ? " half" : ""}`}
+            className={`cs2v-round ${rd.winner === TEAM_T ? "t" : rd.winner === TEAM_CT ? "ct" : ""}${i === state.roundIndex ? " current" : ""}${half(rd.number) ? " half" : ""}`}
             onClick={() => goRound(i)}
-            title={`Round ${rd.number}${rd.winner ? `: ${roundEndLabel(rd.reason)}` : ""}`}
+            title={`Round ${rd.number}${rd.winner ? ` · ${rd.winner === TEAM_CT ? "CT" : "T"} win · ${roundEndLabel(rd.reason)}` : ""}`}
           >
-            {rd.number}
+            <span>{rd.number}</span>
+            {rd.winner ? <RoundEndIcon reason={rd.reason} /> : null}
           </button>
         ))}
       </div>
     </div>
   );
+}
+
+function victimSide(state: ViewState, victim: number) {
+  return state.frames.find((f) => f.index === victim)?.team === TEAM_CT ? "ct" : "t";
 }

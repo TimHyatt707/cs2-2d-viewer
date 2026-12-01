@@ -8,6 +8,11 @@ import { useClockTick } from "./useClock";
 import { TeamPanel } from "./TeamPanel";
 import { KillFeed } from "./KillFeed";
 import { Timeline } from "./Timeline";
+import { ArrowLeft, Keyboard } from "./icons";
+import "@fontsource/barlow-condensed/500.css";
+import "@fontsource/barlow-condensed/600.css";
+import "@fontsource/barlow-condensed/700.css";
+import "@fontsource-variable/inter";
 import "./viewer.css";
 
 const SPEEDS = [0.25, 0.5, 1, 2, 4, 8];
@@ -36,7 +41,7 @@ export function ReplayViewer({ replay, title, onClose }: ReplayViewerProps) {
 
   useEffect(() => {
     if (!hostRef.current || !map) return;
-    const renderer = new MapRenderer(hostRef.current);
+    const renderer = new MapRenderer(hostRef.current, { left: 300, right: 300, top: 96, bottom: 150 });
     rendererRef.current = renderer;
     renderer.setMap(map, replay);
     clock.start();
@@ -115,45 +120,62 @@ export function ReplayViewer({ replay, title, onClose }: ReplayViewerProps) {
 
   return (
     <div className="cs2v-viewer">
-      <header className="cs2v-top">
-        <div className="cs2v-title">
-          {onClose && (
-            <button className="cs2v-back" onClick={onClose} title="Open another demo">
-              ←
-            </button>
-          )}
-          <span className="cs2v-map">{prettyMapName(replay.meta.map)}</span>
-          {title && <span className="cs2v-file">{title}</span>}
+      <div className="cs2v-stage">
+        {map ? <div className="cs2v-canvas" ref={hostRef} /> : <div className="cs2v-error">No radar for {replay.meta.map} yet.</div>}
+        <div className="cs2v-vignette" />
+      </div>
+
+      <div className="cs2v-brand">
+        {onClose && (
+          <button className="cs2v-back" onClick={onClose} title="Open another demo">
+            <ArrowLeft />
+          </button>
+        )}
+        <div>
+          <div className="cs2v-map">{prettyMapName(replay.meta.map)}</div>
+          {title && <div className="cs2v-file">{title}</div>}
         </div>
-        <div className="cs2v-score">
-          <span className="t">{r.clanT || "T"}</span>
-          <span className="t num">{scoreNow(state, TEAM_T)}</span>
-          <span className="cs2v-clock">
-            <small>Round {r.number}</small>
-            <b className={rc.urgent ? "urgent" : ""}>{rc.text || rc.label}</b>
-            {rc.text && rc.label && <small>{rc.label}</small>}
-          </span>
-          <span className="ct num">{scoreNow(state, TEAM_CT)}</span>
-          <span className="ct">{r.clanCT || "CT"}</span>
+      </div>
+
+      <div className="cs2v-scorebug">
+        <div className="cs2v-sb-team t">
+          <span className="cs2v-sb-name">{r.clanT || "Terrorists"}</span>
+          <span className="cs2v-sb-side">T</span>
         </div>
-        <div className="cs2v-help" title="Space: play/pause · ←/→: 5 s (Shift: 1 s) · ↑/↓: speed · , and .: step · [ and ]: round · wheel: zoom · drag: pan · double-click: reset view">
-          ⌨ shortcuts
+        <div className="cs2v-sb-score t">{scoreNow(state, TEAM_T)}</div>
+        <div className={`cs2v-sb-clock${rc.urgent ? " urgent" : ""}`}>
+          <b>{rc.text || "—"}</b>
+          <small>{rc.label || `Round ${r.number}`}</small>
         </div>
-      </header>
-      <aside className="cs2v-side-left">
+        <div className="cs2v-sb-score ct">{scoreNow(state, TEAM_CT)}</div>
+        <div className="cs2v-sb-team ct">
+          <span className="cs2v-sb-side">CT</span>
+          <span className="cs2v-sb-name">{r.clanCT || "Counter-Terrorists"}</span>
+        </div>
+        <div className="cs2v-sb-round">Round {r.number} of {replay.rounds[replay.rounds.length - 1].number}</div>
+      </div>
+
+      <div className="cs2v-help" tabIndex={0}>
+        <Keyboard />
+        <div className="cs2v-help-pop">
+          <div><kbd>Space</kbd> play / pause</div>
+          <div><kbd>←</kbd><kbd>→</kbd> 5 s, with <kbd>Shift</kbd> 1 s</div>
+          <div><kbd>↑</kbd><kbd>↓</kbd> speed</div>
+          <div><kbd>,</kbd><kbd>.</kbd> step</div>
+          <div><kbd>[</kbd><kbd>]</kbd> previous / next round</div>
+          <div>Scroll to zoom, drag to pan, double-click to reset</div>
+        </div>
+      </div>
+
+      <aside className="cs2v-side left">
         <TeamPanel replay={replay} state={state} team={TEAM_T} selected={selected} onSelect={setSelected} />
       </aside>
-      <main className="cs2v-stage">
-        {map ? <div className="cs2v-canvas" ref={hostRef} /> : <div className="cs2v-error">No radar for {replay.meta.map} yet.</div>}
-        <KillFeed replay={replay} state={state} />
-      </main>
-      <aside className="cs2v-side-right">
+      <aside className="cs2v-side right">
         <TeamPanel replay={replay} state={state} team={TEAM_CT} selected={selected} onSelect={setSelected} />
       </aside>
-      <footer className="cs2v-bottom">
-        <Timeline replay={replay} clock={clock} state={state} playing={clock.playing} speed={clock.speed} onChange={refresh} />
-      </footer>
-      <div className="cs2v-credit">Radar images © Valve Corporation</div>
+      <KillFeed replay={replay} state={state} />
+      <Timeline replay={replay} clock={clock} state={state} playing={clock.playing} speed={clock.speed} onChange={refresh} />
+      <div className="cs2v-credit">Radar © Valve</div>
     </div>
   );
 }
