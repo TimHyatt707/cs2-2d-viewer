@@ -1,0 +1,175 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { prettyMapName } from "@cs2v/map-data";
+import {
+  extraFolders,
+  findDemoFolders,
+  listDemos,
+  onDemosChanged,
+  pickFolder,
+  readLocalDemo,
+  setExtraFolders,
+  watchFolders,
+  type DemoFolder,
+  type LocalDemo,
+} from "./demo-source/desktop";
+import "./desktop.css";
+
+/** A demo modified this recently is probably still being written by CS2. */
+const WRITING_MS = 6000;
+const PAGE = 15;
+
+/** The desktop app's demo list: every demo in CS2's folders, updated live as new ones download. */
+export function DesktopDemos({ onOpen, busy, onError }: { onOpen: (f: File) => void; busy: boolean; onError: (message: string) => void }) {
+  const [found, setFound] = useState<DemoFolder[] | null>(null);
+  const [extra, setExtra] = useState<string[]>(extraFolders);
+  const [demos, setDemos] = useState<LocalDemo[] | null>(null);
+  const [showAll, setShowAll] = useState(false);
+  const [now, setNow] = useState(Date.now());
+  const known = useRef<Set<string> | null>(null);
+  const [fresh, setFresh] = useState<Set<string>>(new Set());
+
+  const folders = found ? [...found.map((f) => f.path), ...extra] : null;
+  const key = folders?.join("|");
+
+  useEffect(() => {
+    findDemoFolders()
+      .then(setFound)
+      .catch(() => setFound([]));
+  }, []);
+
+  const refresh = useCallback(async () => {
+    if (!folders) return;
+    const list = await listDemos(folders);
+    // Anything that wasn't there on the first scan gets a "New" tag.
+    if (known.current) {
+      const added = list.filter((d) => !known.current!.has(d.path)).map((d) => d.path);
+      if (added.length) setFresh((s) => new Set([...s, ...added]));
+    }
+    known.current = new Set(list.map((d) => d.path));
+    setDemos(list);
+    setNow(Date.now());
+    await watchFolders(folders).catch(() => {});
+    // Re-check once a download in progress has had time to finish.
+    if (list.some((d) => Date.now() - d.modified < WRITING_MS)) setTimeout(() => refreshRef.current(), WRITING_MS);
+  }, [key]);
+  const refreshRef = useRef(refresh);
+  refreshRef.current = refresh;
+
+  useEffect(() => {
+    if (!folders) return;
+    refresh();
+    const un = onDemosChanged(() => refreshRef.current());
+    const onFocus = () => refreshRef.current();
+    window.addEventListener("focus", onFocus);
+    return () => {
+      un.then((f) => f());
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [key]);
+
+  const addFolder = async () => {
+    const p = await pickFolder();
+    if (!p || extra.includes(p) || found?.some((f) => f.path === p)) return;
+    const next = [...extra, p];
+    setExtra(next);
+    setExtraFolders(next);
+  };
+  const removeFolder = (p: string) => {
+    const next = extra.filter((x) => x !== p);
+    setExtra(next);
+    setExtraFolders(next);
+  };
+
+  const shown = demos ? (showAll ? demos : demos.slice(0, PAGE)) : [];
+  return (
+    <section className="panel desk">
+      <div className="panel-head">
+        <b>
+          Your demos {demos && demos.length > 0 && <span className="desk-count">{demos.length}</span>}
+        </b>
+        <span>
+          <span className="desk-live" title="New demos show up here as soon as CS2 finishes downloading them">
+            <i /> Watching
+          </span>
+          <button onClick={() => refresh()}>Refresh</button>
+          <button onClick={addFolder}>Add folder</button>
+        </span>
+      </div>
+
+      {demos === null ? (
+        <p className="muted">Looking for your CS2 demos…</p>
+      ) : demos.length === 0 ? (
+        <p className="muted">
+          {found && found.length === 0 && extra.length === 0
+            ? "Couldn't find CS2 in your Steam libraries. Click Add folder and pick the folder your demos are in."
+            : "No demos yet. In CS2, go to Watch → Your Matches and download one. It shows up here on its own."}
+        </p>
+      ) : (
+        <ul className="rows desk-rows">
+          {shown.map((d) => {
+            const writing = now - d.modified < WRITING_MS;
+            return (
+              <li key={d.path}>
+                <button
+                  disabled={busy || writing}
+                  title={d.path}
+                  onClick={async () => {
+                    try {
+                      onOpen(await readLocalDemo(d));
+                    } catch (e) {
+                      onError(e instanceof Error ? e.message : String(e));
+                    }
+                  }}
+                >
+                  <span className="row-map">{d.map ? prettyMapName(d.map) : "Demo"}</span>
+                  <span className="row-name">{d.name}</span>
+                  {writing ? <span className="desk-tag dl">Downloading</span> : fresh.has(d.path) && <span className="desk-tag">New</span>}
+                  <span className="row-meta">
+                    {(d.size / 1e6).toFixed(0)} MB · {when(d.modified)}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {demos && demos.length > PAGE && (
+        <button className="desk-more" onClick={() => setShowAll((v) => !v)}>
+          {showAll ? "Show fewer" : `Show all ${demos.length}`}
+        </button>
+      )}
+
+      {folders && folders.length > 0 && (
+        <details className="desk-folders">
+          <summary>
+            Scanning {folders.length} folder{folders.length > 1 ? "s" : ""}
+          </summary>
+          <ul>
+            {found!.map((f) => (
+              <li key={f.path}>
+                <code>{f.path}</code>
+              </li>
+            ))}
+            {extra.map((p) => (
+              <li key={p}>
+                <code>{p}</code>
+                <button className="row-x" title="Stop scanning this folder" onClick={() => removeFolder(p)}>
+                  ×
+                </button>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </section>
+  );
+}
+
+function when(ms: number): string {
+  const m = (Date.now() - ms) / 60000;
+  if (m < 1) return "just now";
+  if (m < 60) return `${Math.round(m)} min ago`;
+  if (m < 60 * 24) return `${Math.round(m / 60)} h ago`;
+  if (m < 60 * 24 * 7) return `${Math.round(m / 60 / 24)} d ago`;
+  return new Date(ms).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+}

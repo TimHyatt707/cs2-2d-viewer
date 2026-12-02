@@ -1,0 +1,17 @@
+/* The desktop app's demo list (DesktopDemos.tsx). Builds on .panel and .rows in app.css. */
+.desk .panel-head > span { display: flex; align-items: center; }
+.desk-count { margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: rgba(255, 255, 255, 0.08); color: #8b95a7; font-size: 12px; font-weight: 600; }
+.desk-live { display: inline-flex; align-items: center; gap: 6px; color: #8b95a7; font-size: 12px; margin-right: 4px; }
+.desk-live i { width: 7px; height: 7px; border-radius: 50%; background: #3ddc84; box-shadow: 0 0 8px #3ddc84; animation: desk-pulse 2s ease-in-out infinite; }
+@keyframes desk-pulse { 50% { opacity: 0.35; } }
+.desk-rows { max-height: 52vh; overflow-y: auto; scrollbar-width: thin; }
+.desk-rows li > button:first-child:disabled { cursor: default; opacity: 0.6; }
+.desk-tag { padding: 2px 7px; border-radius: 6px; background: rgba(77, 163, 255, 0.16); color: #8fc4ff; font-size: 11px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+.desk-tag.dl { background: rgba(245, 165, 36, 0.16); color: #ffcf7a; }
+.desk-more { margin-top: 6px; width: 100%; background: none; border: 1px dashed rgba(255, 255, 255, 0.12); border-radius: 10px; color: #8b95a7; padding: 7px; cursor: pointer; font: inherit; font-size: 13px; }
+.desk-more:hover { color: #eef1f6; border-color: rgba(255, 255, 255, 0.24); }
+.desk-folders { margin-top: 10px; color: #8b95a7; font-size: 12px; }
+.desk-folders summary { cursor: pointer; }
+.desk-folders ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px; }
+.desk-folders li { display: flex; align-items: center; gap: 6px; }
+.desk-folders code { flex: 1; color: #ffcf7a; overflow-x: auto; white-space: nowrap; scrollbar-width: none; }

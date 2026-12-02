@@ -4,6 +4,8 @@ import { ReplayViewer } from "@cs2v/player";
 import { decodeReplay, encodeReplay, gunzip, gzip, type Replay } from "@cs2v/replay-format";
 import { demoKey, deleteReplay, listReplays, loadReplay, saveReplay, type ReplaySummary } from "./storage";
 import { ensurePermission, folderPickerSupported, pickFolder, savedFolder, scanFolder, type FolderDemo } from "./demo-source/folder";
+import { isDesktop } from "./demo-source/desktop";
+import { DesktopDemos } from "./DesktopDemos";
 import { prettyMapName, getMap } from "@cs2v/map-data";
 import "@fontsource/barlow-condensed/700.css";
 import "@fontsource-variable/inter";
@@ -23,6 +25,9 @@ const STAGE_TEXT: Record<string, string> = {
   grenades: "Tracing grenades",
   building: "Building the replay",
 };
+
+/** Running inside the Windows app, which lists the demos it finds instead of asking for a folder. */
+const DESKTOP = isDesktop();
 
 export function App() {
   const parser = useRef<DemoParser | null>(null);
@@ -221,7 +226,11 @@ export function App() {
           <br />
           <span>from above.</span>
         </h1>
-        <p className="lede">Drop a demo and watch the match play out in 2D. Everything runs in your browser. Nothing gets uploaded.</p>
+        <p className="lede">
+          {DESKTOP
+            ? "Pick one of your demos and watch the match play out in 2D. Everything runs on your computer."
+            : "Drop a demo and watch the match play out in 2D. Everything runs in your browser. Nothing gets uploaded."}
+        </p>
       </header>
 
       <label className={`drop${busy ? " busy" : ""}`}>
@@ -274,7 +283,9 @@ export function App() {
 
       {(recent.length > 0 || folderPickerSupported()) && (
         <div className="lists">
-          {folderPickerSupported() && (
+          {DESKTOP ? (
+            <DesktopDemos onOpen={open} busy={busy} onError={(message) => setStatus({ kind: "error", message })} />
+          ) : folderPickerSupported() && (
             <section className="panel">
               <div className="panel-head">
                 <b>Demo folder</b>
@@ -341,16 +352,18 @@ export function App() {
         </div>
       )}
 
-      <div className="where">
-        <div className="where-head">
-          <b>Where are my demos?</b>
-          <span>
-            In CS2: <i>Watch → Your Matches → Download</i>
-          </span>
+      {!DESKTOP && (
+        <div className="where">
+          <div className="where-head">
+            <b>Where are my demos?</b>
+            <span>
+              In CS2: <i>Watch → Your Matches → Download</i>
+            </span>
+          </div>
+          <CopyPath path={DEFAULT_DEMO_FOLDER} />
+          <p>Paste this path into the file picker's address bar. If Steam is on another drive, look in that drive's SteamLibrary folder.</p>
         </div>
-        <CopyPath path={DEFAULT_DEMO_FOLDER} />
-        <p>Paste this path into the file picker's address bar. If Steam is on another drive, look in that drive's SteamLibrary folder.</p>
-      </div>
+      )}
 
       <div className="maps">
         {MAPS.map((m) => (

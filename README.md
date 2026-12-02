@@ -3,6 +3,10 @@
 Watch CS2 demos as a 2D top-down replay. Phase 1 is a static website: drop a `.dem` file on the
 page, it's parsed in your browser (nothing is uploaded) and played back on the map's radar.
 
+There's also a **Windows app** (`apps/desktop`) that finds your demos on its own: it looks up
+every Steam library (registry plus `libraryfolders.vdf`), lists the demos in CS2's
+`game\csgo` and `game\csgo\replays` folders, and adds new ones as soon as CS2 downloads them.
+
 ## Run it
 
 ```sh
@@ -19,9 +23,31 @@ Parse a demo from the command line (prints rounds, scores and replay size):
 pnpm --filter @cs2v/parser parse path/to/match.dem [out.cs2r]
 ```
 
+## Windows app
+
+Download it from the **Build Windows app** workflow in the Actions tab (artifact
+`CS2-2D-Viewer-windows`), or from Releases when a `desktop-v*` tag is pushed. It holds a setup
+installer and a portable `.exe` that runs without installing. Both need WebView2, which Windows 10
+and 11 already have.
+
+Build it yourself on Windows (needs Rust and the
+[Tauri prerequisites](https://v2.tauri.app/start/prerequisites/)):
+
+```sh
+pnpm install
+pnpm --filter @cs2v/desktop dev     # opens the app against the Vite dev server
+pnpm --filter @cs2v/desktop build   # apps/desktop/src-tauri/target/release
+```
+
+It's a [Tauri 2](https://v2.tauri.app) shell around the same website build. The Rust side
+(`apps/desktop/src-tauri/src`) finds the Steam libraries, lists and reads demos, reads the map name
+from each demo's header, and watches the folders. The website switches to that source when it runs
+inside the app (`apps/web/src/demo-source/desktop.ts`, `DesktopDemos.tsx`). Folders added with
+**Add folder** are remembered.
+
 ## Layout
 
-One codebase, so the Tauri desktop app (Phase 3) can reuse everything:
+One codebase, shared by the website and the Windows app:
 
 | Path | What it is |
 | --- | --- |
@@ -30,7 +56,8 @@ One codebase, so the Tauri desktop app (Phase 3) can reuse everything:
 | `crates/parser-wasm` | Rust source of that WASM: thin bindings over [demoparser2](https://github.com/LaihoE/demoparser)'s parser crate at a pinned commit. |
 | `packages/map-data` | Valve radar images and overview calibration (pos_x, pos_y, scale, lower-level split). |
 | `packages/player` | Playback clock, PixiJS map renderer, and the React viewer (scoreboard, kill feed, timeline). |
-| `apps/web` | The website shell. Only `src/demo-source/` is web-specific (drag and drop, file picker, unzip). The desktop app will swap that for a folder scanner. |
+| `apps/web` | The website shell. `src/demo-source/` is where demos come from: drag and drop, file picker and unzip on the web; Steam folder scanning in the app. |
+| `apps/desktop` | The Windows app: Tauri config, icons and the Rust commands for finding, listing, reading and watching demos. |
 
 ## How it works
 
