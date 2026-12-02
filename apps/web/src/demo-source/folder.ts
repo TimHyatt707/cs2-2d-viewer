@@ -15,7 +15,8 @@ type DirHandle = FileSystemDirectoryHandle & {
   requestPermission(o: { mode: "read" }): Promise<PermissionState>;
 };
 
-export const folderPickerSupported = () => typeof window !== "undefined" && "showDirectoryPicker" in window;
+/** True where a demo folder panel can be shown. The Windows app shows its own scanner in that spot. */
+export const folderPickerSupported = () => typeof window !== "undefined" && ("showDirectoryPicker" in window || "__TAURI_INTERNALS__" in window);
 
 export async function savedFolder(): Promise<DirHandle | undefined> {
   return getKV<DirHandle>("demoFolder");

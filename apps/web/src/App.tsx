@@ -4,14 +4,12 @@ import { ReplayViewer } from "@cs2v/player";
 import { decodeReplay, encodeReplay, gunzip, gzip, type Replay } from "@cs2v/replay-format";
 import { demoKey, deleteReplay, listReplays, loadReplay, saveReplay, type ReplaySummary } from "./storage";
 import { ensurePermission, folderPickerSupported, pickFolder, savedFolder, scanFolder, type FolderDemo } from "./demo-source/folder";
+import { isDesktop } from "./demo-source/desktop";
+import { DesktopDemos } from "./DesktopDemos";
 import { prettyMapName, getMap } from "@cs2v/map-data";
 import "@fontsource/barlow-condensed/700.css";
 import "@fontsource-variable/inter";
 import { ACCEPT, DEFAULT_DEMO_FOLDER, pickFromDataTransfer, readDemoFile } from "./demo-source/web";
-import { isDesktop } from "./demo-source/desktop";
-import { DesktopDemos } from "./DesktopDemos";
-
-const DESKTOP = isDesktop();
 
 type Status =
   | { kind: "idle" }
@@ -27,6 +25,9 @@ const STAGE_TEXT: Record<string, string> = {
   grenades: "Tracing grenades",
   building: "Building the replay",
 };
+
+/** Running inside the Windows app, which lists the demos it finds instead of asking for a folder. */
+const DESKTOP = isDesktop();
 
 export function App() {
   const parser = useRef<DemoParser | null>(null);
@@ -280,7 +281,7 @@ export function App() {
 
       {status.kind === "error" && <div className="error">{status.message}</div>}
 
-      {(recent.length > 0 || folderPickerSupported() || DESKTOP) && (
+      {(recent.length > 0 || folderPickerSupported()) && (
         <div className="lists">
           {DESKTOP ? (
             <DesktopDemos onOpen={open} busy={busy} onError={(message) => setStatus({ kind: "error", message })} />
