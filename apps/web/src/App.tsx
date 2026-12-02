@@ -8,10 +8,12 @@ import { prettyMapName, getMap } from "@cs2v/map-data";
 import "@fontsource/barlow-condensed/700.css";
 import "@fontsource-variable/inter";
 import { ACCEPT, DEFAULT_DEMO_FOLDER, pickFromDataTransfer, readDemoFile } from "./demo-source/web";
+import { demoNameFromUrl, downloadDemo, parseDemoLink, type DownloadProgress } from "./demo-source/link";
 
 type Status =
   | { kind: "idle" }
   | { kind: "reading"; name: string }
+  | { kind: "downloading"; name: string; progress: DownloadProgress | null }
   | { kind: "parsing"; name: string; progress: ParseProgress | null; sizeMb: number; compressed?: boolean }
   | { kind: "error"; message: string };
 
@@ -113,6 +115,28 @@ export function App() {
     [openReplayBytes, show],
   );
 
+  // Pasted download links (e.g. Leetify's "Download demo") and ?demo=<link> share links.
+  const [link, setLink] = useState("");
+  const openLink = useCallback(
+    async (input: string) => {
+      try {
+        const url = parseDemoLink(input);
+        const name = demoNameFromUrl(url);
+        setStatus({ kind: "downloading", name, progress: null });
+        const file = await downloadDemo(url, (progress) => setStatus({ kind: "downloading", name, progress }));
+        await open(file);
+        setLink("");
+      } catch (e) {
+        setStatus({ kind: "error", message: e instanceof Error ? e.message : String(e) });
+      }
+    },
+    [open],
+  );
+  useEffect(() => {
+    const demo = new URLSearchParams(location.search).get("demo");
+    if (demo) openLink(demo);
+  }, [openLink]);
+
   // Recent replays and the remembered demo folder.
   const [recent, setRecent] = useState<ReplaySummary[]>([]);
   const [folder, setFolder] = useState<{ name: string; demos: FolderDemo[] | null } | null>(null);
@@ -193,7 +217,7 @@ export function App() {
     );
   }
 
-  const busy = status.kind === "reading" || status.kind === "parsing";
+  const busy = status.kind === "reading" || status.kind === "parsing" || status.kind === "downloading";
   const stages = ["unpacking", "header", "positions", "events", "grenades", "building"].filter((s) => s !== "unpacking" || (status.kind === "parsing" && status.compressed));
   const stageIdx = status.kind === "parsing" && status.progress ? stages.indexOf(status.progress.stage) : -1;
   return (
@@ -236,7 +260,23 @@ export function App() {
           }}
         />
         <div className="drop-inner">
-          {status.kind === "parsing" || status.kind === "reading" ? (
+          {status.kind === "downloading" ? (
+            <div className="progress">
+              <div className="radar-spin">
+                <i />
+              </div>
+              <b>{status.name}</b>
+              <div className="dl-bar">
+                <i style={{ width: status.progress?.total ? `${Math.min(100, (100 * status.progress.received) / status.progress.total)}%` : "0%" }} />
+              </div>
+              <small>
+                Downloading the demo
+                {status.progress
+                  ? ` · ${(status.progress.received / 1e6).toFixed(0)}${status.progress.total ? ` of ${(status.progress.total / 1e6).toFixed(0)}` : ""} MB`
+                  : ""}
+              </small>
+            </div>
+          ) : status.kind === "parsing" || status.kind === "reading" ? (
             <div className="progress">
               <div className="radar-spin">
                 <i />
@@ -269,6 +309,34 @@ export function App() {
           )}
         </div>
       </label>
+
+      <form
+        className="link-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!busy) openLink(link);
+        }}
+      >
+        <input
+          type="text"
+          inputMode="url"
+          placeholder="…or paste a demo download link from Leetify"
+          value={link}
+          disabled={busy}
+          onChange={(e) => setLink(e.target.value)}
+          onPaste={(e) => {
+            const text = e.clipboardData.getData("text");
+            if (!busy && /^\s*https?:\/\/\S+\s*$/i.test(text)) {
+              e.preventDefault();
+              setLink(text.trim());
+              openLink(text);
+            }
+          }}
+        />
+        <button type="submit" disabled={busy || !link.trim()}>
+          Open
+        </button>
+      </form>
 
       {status.kind === "error" && <div className="error">{status.message}</div>}
 
