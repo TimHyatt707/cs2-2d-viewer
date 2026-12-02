@@ -51,6 +51,14 @@ One codebase, so the Tauri desktop app (Phase 3) can reuse everything:
   `packages/parser/wasm/`.
 - **Map changed or new map**: add it to `MAPS` in `scripts/update-maps.mjs` and run `pnpm maps`.
 
+## Opening demos from a link
+
+Paste a demo download link (for example Leetify's **Download demo** link) under the drop zone, or
+link straight to `?demo=<download link>`. Valve's replay servers don't allow browser downloads, so
+those links go through a tiny Cloudflare Worker in `workers/demo-proxy` (setup steps in its
+README). Its address is read at build time from `VITE_DEMO_PROXY`, which the Pages workflow fills
+from the `DEMO_PROXY_URL` repository variable.
+
 ## Keyboard
 
 Space play/pause · ← → 5 s (Shift: 1 s) · ↑ ↓ speed · `,` `.` step · `[` `]` previous/next round ·

@@ -30,6 +30,8 @@ jobs:
       - run: pnpm build
         env:
           BASE_PATH: /${{ github.event.repository.name }}/
+          # Address of the Cloudflare Worker in workers/demo-proxy (Settings > Secrets and variables > Actions > Variables).
+          VITE_DEMO_PROXY: ${{ vars.DEMO_PROXY_URL }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: apps/web/dist
