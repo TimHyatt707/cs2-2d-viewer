@@ -110,6 +110,7 @@ export function HowToRead() {
           <div>
             <h4>Terms</h4>
             <p><b>Counter-strafed:</b> was moving, tapped the opposite key to stop, then shot. The right way to take a peek.</p>
+            <p><b>Jump spray:</b> two or more shots in one burst fired while in the air. Almost never accurate.</p>
             <p><b>Inaccurate hit:</b> a bullet that landed while moving. It counts as damage, but it's luck, not aim.</p>
             <p><b>Saw first:</b> who had the other spotted first (the game's line-of-sight flag). Approximate.</p>
             <p>
