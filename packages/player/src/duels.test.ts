@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { FLAG_ALIVE, FORMAT_VERSION, TEAM_CT, TEAM_T, type Replay, type ReplayEvent, type RoundTracks } from "@cs2v/replay-format";
-import { analyzeDuels, gradeShot, speedLimits } from "./duels";
+import { analyzeDuels, duelVerdict, gradeOf, gradeShot, speedLimits } from "./duels";
 
 const S = 100; // samples
 const P = 2;
@@ -80,6 +80,13 @@ describe("shot grading", () => {
     expect(g(10, 0, { air: true }).cls).toBe("air");
     expect(g(10).score).toBe(1);
     expect(g(215).score).toBe(0);
+    expect(g(90).score).toBeLessThanOrEqual(0.5);
+  });
+  it("turns ratings into letter grades", () => {
+    expect(gradeOf(95)!.letter).toBe("A");
+    expect(gradeOf(60)!.letter).toBe("C");
+    expect(gradeOf(10)!.letter).toBe("F");
+    expect(gradeOf(null)).toBeNull();
   });
 });
 
@@ -124,6 +131,7 @@ describe("duel detection", () => {
     expect(d.sides[0].inaccurateHits).toBe(2);
     expect(d.sides[0].accurateShots).toBe(0);
     expect(d.sides[0].rating).toBeLessThan(15);
+    expect(duelVerdict(d, (p) => ["a", "b"][p])).toBe("a fired both shots on the move and won, but both hits came while moving. b never fired back.");
   });
 
   it("skips fights with no kill", () => {

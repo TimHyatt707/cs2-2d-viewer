@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { TEAM_CT, type Replay } from "@cs2v/replay-format";
-import { SHOT_CLASS_COLOR, SHOT_CLASS_LABEL, duelWeaponLabel, speedSeries, type Duel } from "../duels";
+import { SHOT_CLASS_COLOR, SHOT_CLASS_LABEL, duelVerdict, duelWeaponLabel, gradeOf, speedSeries, type Duel } from "../duels";
+import { GradeBadge, ShotPills } from "./DuelBits";
 import { teamAt } from "../stats";
 
 interface Props {
@@ -39,30 +40,29 @@ export function DuelStrip({ replay, duel, tick, onSeek, onPrev, onNext, onClose 
   const name = (p: number) => replay.players[p]?.name ?? "?";
   const [w, l] = duel.sides;
 
-  const summary = [
-    `${name(w.player)} (${duelWeaponLabel(w.weapon)}) beat ${name(l.player)} (${duelWeaponLabel(l.weapon)})`,
-    duel.headshotKill ? "headshot" : null,
-    duel.seenFirst === 0 || duel.seenFirst === 1 ? `${name(duel.sides[duel.seenFirst].player)} saw first${duel.seenFirstMs !== null ? ` by ${duel.seenFirstMs} ms` : ""}` : null,
-    duel.peeker !== null ? `${name(duel.sides[duel.peeker].player)} peeked` : null,
-  ].filter(Boolean);
-
   return (
     <div className="cs2v-duel-strip">
       <div className="cs2v-duel-strip-head">
         <div>
           <b>Round {duel.roundNumber} duel</b>
-          <span>{summary.join(" · ")}</span>
+          <span>{duelVerdict(duel, name)}</span>
         </div>
         <div className="cs2v-duel-strip-nav">
-          {[w, l].map((s) => (
-            <span key={s.player} className="cs2v-duel-strip-side" style={{ color: color(s.player) }}>
-              {name(s.player)} <b>{s.rating ?? "—"}</b>
-              <small>
-                {s.accurateShots}/{s.shots.length} accurate{s.inaccurateHits ? ` · ${s.inaccurateHits} inaccurate hit${s.inaccurateHits > 1 ? "s" : ""}` : ""}
-                {s.reactionMs !== null ? ` · ${s.reactionMs} ms reaction` : ""}
-              </small>
-            </span>
-          ))}
+          {[w, l].map((s, i) => {
+            const g = gradeOf(s.rating);
+            return (
+              <span key={s.player} className="cs2v-duel-strip-side">
+                <GradeBadge side={s} big />
+                <span>
+                  <em style={{ color: color(s.player) }}>{name(s.player)}</em> <small>{i === 0 ? "won" : "lost"} · {duelWeaponLabel(s.weapon)}</small>
+                  <br />
+                  <ShotPills shots={s.shots} />
+                  <br />
+                  <small>{g ? g.label : s.shots.length ? `${s.accurateShots} of ${s.shots.length} stopped` : "no shots"}</small>
+                </span>
+              </span>
+            );
+          })}
           <button onClick={onPrev} disabled={!onPrev} title="Previous duel">‹</button>
           <button onClick={onNext} disabled={!onNext} title="Next duel">›</button>
           <button onClick={onClose} title="Close">×</button>
@@ -105,12 +105,13 @@ export function DuelStrip({ replay, duel, tick, onSeek, onPrev, onNext, onClose 
           s.shots.map((sh, i) => (
             <g key={`${s.player}-${i}`}>
               <title>{`${name(s.player)}: ${SHOT_CLASS_LABEL[sh.cls]}, ${Math.round(sh.speed)} u/s (accurate ≤ ${Math.round(sh.threshold)})${sh.hit ? `, hit${sh.head ? " head" : ""} ${sh.damage}` : ", miss"}${sh.hit && !sh.accurate ? " — inaccurate hit" : ""}${sh.stopMs !== undefined ? `, stopped ~${sh.stopMs} ms before` : ""}`}</title>
-              <circle cx={x(sh.tick)} cy={y(sh.speed)} r={sh.hit ? 6 : 4} fill={SHOT_CLASS_COLOR[sh.cls]} stroke={sh.hit ? "#fff" : "none"} strokeWidth={1.5} />
+              <circle cx={x(sh.tick)} cy={y(sh.speed)} r={5} fill={sh.hit ? SHOT_CLASS_COLOR[sh.cls] : "#0b0e14"} stroke={SHOT_CLASS_COLOR[sh.cls]} strokeWidth={2} />
+              {sh.head && <circle cx={x(sh.tick)} cy={y(sh.speed)} r={8.5} fill="none" stroke="#fff" strokeWidth={1.5} />}
             </g>
           )),
         )}
         <line x1={x(tick)} x2={x(tick)} y1={PAD.t} y2={H - PAD.b} className="head" />
-        <text x={W - PAD.r} y={H - 4} className="axis" textAnchor="end">speed u/s · dashed: accurate line · dots: shots (ringed = hit)</text>
+        <text x={W - PAD.r} y={H - 4} className="axis" textAnchor="end">speed (u/s) · below the dashed line = stopped enough to be accurate · dots are shots: filled = hit, hollow = miss, ring = headshot</text>
       </svg>
     </div>
   );

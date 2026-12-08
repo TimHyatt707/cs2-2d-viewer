@@ -93,7 +93,7 @@ export interface DuelShot {
   threshold: number;
   cls: ShotClass;
   accurate: boolean;
-  /** 1 standing still, falling linearly to 0 at top speed; 0 in the air. */
+  /** 1 when accurate; a moving shot scores at most 0.5, falling to 0 at top speed; 0 in the air. */
   score: number;
   /** 1 for the first bullets of a burst, less for later spray bullets. */
   weight: number;
@@ -323,7 +323,9 @@ export function gradeShot(
   else if (v <= lim.accurate * DUEL_CONFIG.slightFactor) cls = "slight";
   else cls = "moving";
   const accurate = cls === "strafe" || cls === "standing";
-  const score = air ? 0 : 1 - Math.max(0, Math.min(1, (v - lim.accurate) / (lim.max - lim.accurate)));
+  // Accurate shots score 1. Moving shots score at most 0.5, falling to 0 at top speed, so a duel
+  // fought entirely on the move can't grade better than D.
+  const score = air ? 0 : accurate ? 1 : 0.5 * (1 - Math.max(0, Math.min(1, (v - lim.accurate) / (lim.max - lim.accurate))));
   return {
     tick: shot.tick,
     weapon: weaponKey(shot.weapon),
@@ -673,3 +675,102 @@ export const SHOT_CLASS_COLOR: Record<ShotClass, string> = {
   moving: "#ff4d4d",
   air: "#ff4d4d",
 };
+
+export type GradeLetter = "A" | "B" | "C" | "D" | "F";
+
+/** A duel rating as a letter grade with a plain-words meaning. */
+export function gradeOf(rating: number | null): { letter: GradeLetter; label: string; tone: "good" | "ok" | "bad" } | null {
+  if (rating === null) return null;
+  if (rating >= 90) return { letter: "A", label: "Stopped for every shot", tone: "good" };
+  if (rating >= 75) return { letter: "B", label: "Mostly stopped", tone: "good" };
+  if (rating >= 55) return { letter: "C", label: "Mixed: some shots on the move", tone: "ok" };
+  if (rating >= 35) return { letter: "D", label: "Often shooting while moving", tone: "bad" };
+  return { letter: "F", label: "Shooting on the run", tone: "bad" };
+}
+
+export const GRADE_SCALE: { letter: GradeLetter; range: string; label: string }[] = [
+  { letter: "A", range: "90–100", label: "Stopped for every shot" },
+  { letter: "B", range: "75–89", label: "Mostly stopped" },
+  { letter: "C", range: "55–74", label: "Mixed: some shots on the move" },
+  { letter: "D", range: "35–54", label: "Often shooting while moving" },
+  { letter: "F", range: "0–34", label: "Shooting on the run" },
+];
+
+/** Shots split by whether the shooter was stopped and whether the bullet hit. */
+export function shotQuadrants(shots: DuelShot[]) {
+  return {
+    accurateHit: shots.filter((s) => s.accurate && s.hit).length,
+    accurateMiss: shots.filter((s) => s.accurate && !s.hit).length,
+    inaccurateHit: shots.filter((s) => !s.accurate && s.hit).length,
+    inaccurateMiss: shots.filter((s) => !s.accurate && !s.hit).length,
+  };
+}
+
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/** One side of a duel in a sentence, e.g. "ropz stopped for both shots and won with a headshot". */
+function sideSentence(d: Duel, i: 0 | 1, name: (p: number) => string): string {
+  const s = d.sides[i];
+  const who = name(s.player);
+  const n = s.shots.length;
+  const acc = s.accurateShots;
+  let move: string;
+  if (n === 0) move = s.hits > 0 ? "hit without a graded shot" : "never fired back";
+  else if (acc === n) move = n === 1 ? "stopped for their one shot" : n === 2 ? "stopped for both shots" : `stopped for all ${n} shots`;
+  else if (acc === 0) move = n === 1 ? "fired their one shot on the move" : n === 2 ? "fired both shots on the move" : `fired all ${n} shots on the move`;
+  else move = `stopped for ${acc} of ${n} shots`;
+  if (s.counterStrafes > 0 && n > 0) move += " with a counter-strafe";
+  let out = `${who} ${move}`;
+  if (i === 0) out += d.headshotKill ? " and won with a headshot" : " and won";
+  else if (s.hits > 0 && n > 0) out += `, landing ${plural(s.hits, "hit")}`;
+  if (s.inaccurateHits > 0) {
+    out +=
+      s.inaccurateHits === s.hits
+        ? s.hits === 1 ? ", but that hit came while moving" : s.hits === 2 ? ", but both hits came while moving" : `, but all ${s.hits} hits came while moving`
+        : `, but ${s.inaccurateHits} of ${s.hits} hits came while moving`;
+  }
+  return `${out}.`;
+}
+
+/** The duel in two or three plain sentences. */
+export function duelVerdict(d: Duel, name: (p: number) => string): string {
+  const parts = [sideSentence(d, 0, name), sideSentence(d, 1, name)];
+  if (d.seenFirst === 0 || d.seenFirst === 1) {
+    const a = name(d.sides[d.seenFirst].player);
+    const b = name(d.sides[1 - d.seenFirst].player);
+    parts.push(`${a} saw ${b} first${d.seenFirstMs !== null && d.seenFirstMs > 0 ? `, ${d.seenFirstMs} ms earlier` : ""}.`);
+  } else if (d.seenFirst === -1) parts.push("They saw each other at the same moment.");
+  return parts.join(" ");
+}
+
+/** Plain-words takeaways for one player. */
+export function playerTakeaways(s: PlayerDuelStats, opponentName: (p: number) => string): { tone: "good" | "bad" | "info"; text: string }[] {
+  const out: { tone: "good" | "bad" | "info"; text: string }[] = [];
+  const pc = (a: number, b: number) => Math.round((a / b) * 100);
+  if (s.shots >= 3) {
+    const p = pc(s.accurateShots, s.shots);
+    const g = gradeOf(s.rating);
+    out.push({
+      tone: p >= 70 ? "good" : p < 45 ? "bad" : "info",
+      text: `Stopped before shooting on ${p}% of shots${g ? ` (grade ${g.letter}: ${g.label.toLowerCase()})` : ""}.`,
+    });
+  }
+  if (s.hits >= 2 && s.inaccurateHits > 0) {
+    out.push({
+      tone: s.inaccurateHits / s.hits > 0.3 ? "bad" : "info",
+      text: `${s.inaccurateHits} of ${s.hits} hits landed while moving. Those are lucky hits that won't repeat reliably.`,
+    });
+  }
+  if (s.movingStarts >= 3) {
+    const p = pc(s.counterStrafes, s.movingStarts);
+    out.push({ tone: p >= 50 ? "good" : "bad", text: `When moving before a fight, counter-strafed to a stop ${p}% of the time.` });
+  }
+  if (s.seenFirst >= 2 && s.duelsSeenSecond >= 2) {
+    const a = pc(s.winsSeenFirst, s.seenFirst);
+    const b = pc(s.winsSeenSecond, s.duelsSeenSecond);
+    out.push({ tone: "info", text: `Wins ${a}% of duels when seeing the enemy first, and ${b}% when seen first.` });
+  }
+  const tough = s.vs.find((v) => v.duels >= 2 && v.wins * 2 < v.duels);
+  if (tough) out.push({ tone: "bad", text: `Lost ${tough.duels - tough.wins} of ${tough.duels} duels against ${opponentName(tough.opponent)}.` });
+  return out;
+}

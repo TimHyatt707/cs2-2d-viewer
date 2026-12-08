@@ -5,7 +5,8 @@ import { teamsOf } from "../heatmap";
 import { prettyPlace } from "../insights";
 import { fmtLive, sinceLive } from "../state";
 import { teamAt } from "../stats";
-import { DUEL_CONFIG, DUEL_WEAPONS, duelWeaponLabel, type Duel, type DuelReport, type PlayerDuelStats } from "../duels";
+import { DUEL_CONFIG, DUEL_WEAPONS, duelVerdict, duelWeaponLabel, gradeOf, playerTakeaways, type Duel, type DuelReport, type PlayerDuelStats } from "../duels";
+import { GradeBadge, HowToRead, ShotPills, ShotQuality } from "./DuelBits";
 import { GameIcon } from "./GameIcon";
 
 type Scope = { kind: "all" } | { kind: "player"; player: number };
@@ -64,7 +65,7 @@ export function Duels({ replay, report, initialPlayer, onWatch, onClose }: Props
           <div>
             <div className="cs2v-ins-title">Duels</div>
             <div className="cs2v-ins-sub">
-              {prettyMapName(replay.meta.map)} · {report.duels.length} rifle duels · accurate at or below {Math.round(DUEL_CONFIG.accurateShare * 100)}% of top speed
+              {prettyMapName(replay.meta.map)} · {report.duels.length} rifle duels that ended in a kill
             </div>
           </div>
           <button className="cs2v-ins-close" onClick={onClose} title="Close (Esc)">×</button>
@@ -93,7 +94,9 @@ export function Duels({ replay, report, initialPlayer, onWatch, onClose }: Props
         )}
         {report.hasMovement && !report.hasSpotting && <div className="cs2v-ins-note">This demo has no spotting data, so "seen first" is unknown.</div>}
 
-        {stats && <PlayerBreakdown replay={replay} stats={stats} />}
+        {report.hasMovement && <HowToRead />}
+
+        {stats && <PlayerBreakdown replay={replay} stats={stats} report={report} />}
 
         <Card
           title={me >= 0 ? `${name(me)}'s duels` : "Every duel"}
@@ -132,7 +135,7 @@ export function Duels({ replay, report, initialPlayer, onWatch, onClose }: Props
               )}
               <select value={sort} onChange={(e) => setSort(e.target.value as SortKey)}>
                 <option value="time">By time</option>
-                <option value="rating">By accuracy</option>
+                <option value="rating">By accuracy grade</option>
                 <option value="sight">By sight gap</option>
                 <option value="distance">By distance</option>
               </select>
@@ -145,39 +148,45 @@ export function Duels({ replay, report, initialPlayer, onWatch, onClose }: Props
             <table className="cs2v-ins-table cs2v-duel-table">
               <thead>
                 <tr>
-                  <th>Round</th><th>Winner</th><th>Loser</th><th>First sight</th><th>Accuracy (W / L)</th><th>Hits (W / L)</th><th>Dist</th><th>Tags</th>
+                  <th>Round</th><th>Winner</th><th>Loser</th><th>Saw first</th><th>Tags</th>
                 </tr>
               </thead>
-              <tbody>
-                {rows.map((d) => {
-                  const [w, l] = d.sides;
-                  const r = replay.rounds[d.roundIndex];
-                  return (
-                    <tr key={d.id} className="click" onClick={() => onWatch(d)} title="Watch this duel">
-                      <td>{d.roundNumber} · {fmtLive(sinceLive(replay, r, d.startTick))}</td>
-                      <td className="cs2v-duel-who">
-                        <GameIcon name={w.weapon} className="cs2v-duel-gun" />
-                        <b className={side(d, w.player)}>{name(w.player)}</b>
-                        {d.headshotKill && <em className="hs">HS</em>}
+              {rows.map((d) => {
+                const [w, l] = d.sides;
+                const r = replay.rounds[d.roundIndex];
+                return (
+                  <tbody key={d.id} className="click" onClick={() => onWatch(d)} title="Watch this duel">
+                    <tr>
+                      <td rowSpan={2} className="cs2v-duel-round">
+                        <b>R{d.roundNumber}</b>
+                        <small>{fmtLive(sinceLive(replay, r, d.startTick))}</small>
                       </td>
                       <td className="cs2v-duel-who">
-                        <GameIcon name={l.weapon} className="cs2v-duel-gun" />
-                        <span className={side(d, l.player)}>{name(l.player)}</span>
+                        <GradeBadge side={w} />
+                        <span className="cs2v-duel-name">
+                          <b className={side(d, w.player)}>{name(w.player)}</b>
+                          {d.headshotKill && <em className="hs">HS</em>}
+                          <GameIcon name={w.weapon} className="cs2v-duel-gun" />
+                        </span>
+                        <ShotPills shots={w.shots} />
+                      </td>
+                      <td className="cs2v-duel-who">
+                        <GradeBadge side={l} />
+                        <span className="cs2v-duel-name">
+                          <span className={side(d, l.player)}>{name(l.player)}</span>
+                          <GameIcon name={l.weapon} className="cs2v-duel-gun" />
+                        </span>
+                        <ShotPills shots={l.shots} />
                       </td>
                       <td>{sightLabel(d, name)}</td>
-                      <td>
-                        <Rating side={w} /> <span className="sep">/</span> <Rating side={l} />
-                      </td>
-                      <td>
-                        {w.hits}{w.headHits ? <small> ({w.headHits} hs)</small> : null} <span className="sep">/</span> {l.hits}
-                        {w.inaccurateHits + l.inaccurateHits > 0 && <small className="warn" title="Hits fired while moving"> · {w.inaccurateHits + l.inaccurateHits} inacc.</small>}
-                      </td>
-                      <td>{Math.round(d.distance / 39.4)} m</td>
                       <td className="cs2v-duel-tags">{tags(d).map((t) => <span key={t}>{t}</span>)}</td>
                     </tr>
-                  );
-                })}
-              </tbody>
+                    <tr className="cs2v-duel-verdict">
+                      <td colSpan={4}>{duelVerdict(d, name)}</td>
+                    </tr>
+                  </tbody>
+                );
+              })}
             </table>
           )}
         </Card>
@@ -202,79 +211,94 @@ function tags(d: Duel): string[] {
   if (d.wallbang) t.push("Wallbang");
   if (d.flashed) t.push("Flashed");
   if (d.place) t.push(prettyPlace(d.place));
+  t.push(`${Math.round(d.distance / 39.4)} m`);
   return t;
 }
 
-function Rating({ side }: { side: Duel["sides"][number] }) {
-  if (!side.shots.length) return <span className="muted">—</span>;
-  const cls = side.rating === null ? "" : side.rating >= 75 ? "good" : side.rating < 45 ? "bad" : "";
-  return (
-    <span title={`${side.accurateShots} of ${side.shots.length} shots accurate`}>
-      <b className={cls}>{side.rating ?? (side.shots[0].accurate ? "✓" : "✗")}</b>
-      <small> {side.accurateShots}/{side.shots.length}</small>
-    </span>
-  );
-}
-
-function PlayerBreakdown({ replay, stats: s }: { replay: Replay; stats: PlayerDuelStats }) {
-  const tiles: [string, ReactNode, string?][] = [
-    ["Duels", s.duels],
-    ["Won", pct(s.wins, s.duels), s.duels && s.wins / s.duels >= 0.55 ? "good" : s.duels && s.wins / s.duels < 0.45 ? "bad" : undefined],
-    ["Duel rating", s.rating ?? "—", s.rating === null ? undefined : s.rating >= 75 ? "good" : s.rating < 45 ? "bad" : undefined],
-    ["Accurate shots", pct(s.accurateShots, s.shots)],
-    ["Inaccurate hits", s.inaccurateHits, s.inaccurateHits > 0 && s.inaccurateHits / Math.max(1, s.hits) > 0.3 ? "bad" : undefined],
-    ["Counter-strafed", pct(s.counterStrafes, s.movingStarts)],
-    ["HS kills", pct(s.headshotKills, s.wins)],
-    ["Saw first", pct(s.seenFirst, s.sightKnown)],
-    ["Reaction", s.reactionMedianMs !== null ? `${Math.round(s.reactionMedianMs)} ms` : "—"],
+function PlayerBreakdown({ replay, stats: s, report }: { replay: Replay; stats: PlayerDuelStats; report: DuelReport }) {
+  const g = gradeOf(s.rating);
+  const shots = report.duels.flatMap((d) => d.sides.filter((x) => x.player === s.player).flatMap((x) => x.shots));
+  const tiles: [string, ReactNode, string, string?][] = [
+    ["Duels won", `${s.wins} of ${s.duels}`, pct(s.wins, s.duels), s.duels && s.wins / s.duels >= 0.55 ? "good" : s.duels && s.wins / s.duels < 0.45 ? "bad" : undefined],
+    ["Stopped to shoot", pct(s.accurateShots, s.shots), `${s.accurateShots} of ${s.shots} shots`],
+    ["Counter-strafed", pct(s.counterStrafes, s.movingStarts), "when moving before a shot"],
+    ["Headshot kills", pct(s.headshotKills, s.wins), `${s.headshotKills} of ${s.wins} wins`],
+    ["Saw enemy first", pct(s.seenFirst, s.sightKnown), `in ${s.sightKnown} duels`],
+    ["Reaction", s.reactionMedianMs !== null ? `${Math.round(s.reactionMedianMs)} ms` : "—", "sight to first shot"],
   ];
+  const takeaways = playerTakeaways(s, (p) => replay.players[p]?.name ?? "?");
   const histMax = Math.max(1, ...s.speedHist);
   return (
     <>
-      <div className="cs2v-ins-tiles cs2v-duel-tiles">
-        {tiles.map(([label, value, tone]) => (
-          <div key={label} className={tone}>
-            <b>{value}</b>
-            <span>{label}</span>
-          </div>
-        ))}
+      <div className="cs2v-duel-hero">
+        <div className={`cs2v-duel-hero-grade ${g?.tone ?? ""}`}>
+          <b>{g?.letter ?? "–"}</b>
+          <span>Duel accuracy</span>
+          <small>{g ? `${g.label} · ${s.rating}/100` : "Not enough shots yet"}</small>
+        </div>
+        <div className="cs2v-duel-hero-tiles">
+          {tiles.map(([label, value, sub, tone]) => (
+            <div key={label} className={tone}>
+              <b>{value}</b>
+              <span>{label}</span>
+              <small>{sub}</small>
+            </div>
+          ))}
+        </div>
       </div>
+      {takeaways.length > 0 && (
+        <div className="cs2v-ins-findings cs2v-duel-takeaways">
+          {takeaways.map((t, i) => (
+            <div key={i} className={`cs2v-ins-finding ${t.tone}`}>
+              <span>{t.text}</span>
+            </div>
+          ))}
+        </div>
+      )}
       <div className="cs2v-ins-grid even">
-        <Card title="Shot speed">
-          <div className="cs2v-duel-hist" title="Each bar is 5% of the weapon's top speed">
+        <Card title="Every shot, sorted">
+          <ShotQuality shots={shots} />
+          <div className="cs2v-ins-label">How fast you were moving when you shot</div>
+          <div className="cs2v-duel-hist">
             {s.speedHist.map((n, i) => (
               <i key={i} className={i * 5 < DUEL_CONFIG.accurateShare * 100 ? "ok" : i * 5 < DUEL_CONFIG.accurateShare * 100 * DUEL_CONFIG.slightFactor ? "mid" : "bad"} style={{ height: `${(n / histMax) * 100}%` }} title={`${i * 5}${i < 20 ? `–${i * 5 + 5}` : "+"}% of top speed: ${n} shots`} />
             ))}
-            <em style={{ left: `${(DUEL_CONFIG.accurateShare * 100 * 100) / 105}%` }}>accurate line</em>
           </div>
-          <div className="cs2v-duel-axis"><span>Standing still</span><span>Top speed</span></div>
-          <div className="cs2v-ins-label">Win rate by who saw first</div>
-          <div className="cs2v-ins-sides">
-            <div className="ct"><b>{pct(s.winsSeenFirst, s.seenFirst)}</b><span>When you saw first ({s.seenFirst})</span></div>
-            <div className="t"><b>{pct(s.winsSeenSecond, s.duelsSeenSecond)}</b><span>When seen first ({s.duelsSeenSecond})</span></div>
+          <div className="cs2v-duel-zones">
+            <span className="ok" style={{ width: `${(7 / 21) * 100}%` }}>Stopped (accurate)</span>
+            <span className="mid" style={{ width: `${(3 / 21) * 100}%` }}>Slowing</span>
+            <span className="bad">Moving (inaccurate)</span>
           </div>
         </Card>
         <Card title="By weapon and opponent">
           <table className="cs2v-ins-table">
-            <thead><tr><th>Weapon</th><th>Duels</th><th>Won</th><th>Rating</th><th>Accurate</th></tr></thead>
+            <thead><tr><th>Weapon</th><th>Duels</th><th>Won</th><th>Grade</th><th>Stopped</th></tr></thead>
             <tbody>
-              {s.byWeapon.map((w) => (
-                <tr key={w.weapon}>
-                  <td>{duelWeaponLabel(w.weapon)}</td><td>{w.duels}</td><td>{pct(w.wins, w.duels)}</td><td>{w.rating ?? "—"}</td><td>{pct(w.accurate, w.shots)}</td>
-                </tr>
-              ))}
+              {s.byWeapon.map((w) => {
+                const wg = gradeOf(w.rating);
+                return (
+                  <tr key={w.weapon}>
+                    <td>{duelWeaponLabel(w.weapon)}</td><td>{w.duels}</td><td>{pct(w.wins, w.duels)}</td>
+                    <td>{wg ? <span className={`cs2v-grade ${wg.tone}`} title={wg.label}>{wg.letter}</span> : "—"}</td><td>{pct(w.accurate, w.shots)}</td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
           <div className="cs2v-ins-label">Head to head</div>
           <table className="cs2v-ins-table">
-            <thead><tr><th>Opponent</th><th>Duels</th><th>W–L</th><th>Your rating</th></tr></thead>
+            <thead><tr><th>Opponent</th><th>Duels</th><th>Won–lost</th><th>Your grade</th></tr></thead>
             <tbody>
-              {s.vs.map((v) => (
-                <tr key={v.opponent}>
-                  <td>{replay.players[v.opponent]?.name}</td><td>{v.duels}</td>
-                  <td className={v.wins * 2 < v.duels ? "bad" : ""}>{v.wins}–{v.duels - v.wins}</td><td>{v.rating ?? "—"}</td>
-                </tr>
-              ))}
+              {s.vs.map((v) => {
+                const vg = gradeOf(v.rating);
+                return (
+                  <tr key={v.opponent}>
+                    <td>{replay.players[v.opponent]?.name}</td><td>{v.duels}</td>
+                    <td className={v.wins * 2 < v.duels ? "bad" : ""}>{v.wins}–{v.duels - v.wins}</td>
+                    <td>{vg ? <span className={`cs2v-grade ${vg.tone}`} title={vg.label}>{vg.letter}</span> : "—"}</td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </Card>
