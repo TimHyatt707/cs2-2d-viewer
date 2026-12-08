@@ -20,13 +20,20 @@ self.onmessage = async (ev: MessageEvent<WorkerRequest>) => {
       post({ id, kind: "stage", stage: "unpacking" });
       bytes = wasm.decompressBz2(bytes);
     }
+    let tainted = false;
     const replay = buildReplay(wasm as unknown as ParserWasm, bytes, {
       source,
       parserRev,
       onStage: (stage) => post({ id, kind: "stage", stage }),
+      onOptionalFailure: (pass, e) => {
+        // The replay still loads, just without that duel data. A WASM trap can leave this
+        // instance in a bad state, so ask the client for a fresh worker next time.
+        tainted = true;
+        console.warn(`Optional ${pass} pass failed; duel data will be incomplete.`, e);
+      },
     });
     const buf = encodeReplay(replay);
-    post({ id, kind: "done", replay: buf }, [buf]);
+    post({ id, kind: "done", replay: buf, tainted }, [buf]);
   } catch (e) {
     post({ id, kind: "error", message: e instanceof Error ? e.message : String(e) });
   }
