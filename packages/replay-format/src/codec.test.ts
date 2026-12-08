@@ -42,6 +42,14 @@ describe("codec", () => {
     expect(Array.from(back.rounds[1].tracks.x)).toEqual(Array.from(replay.rounds[1].tracks.x));
     expect(back.rounds[0].tracks.money).toBeInstanceOf(Uint16Array);
   });
+  it("keeps the optional spotted masks and shot details", () => {
+    const r = { ...replay, rounds: replay.rounds.map((rd) => ({ ...rd, tracks: { ...rd.tracks, spotted: new Uint32Array(rd.tracks.sampleCount * 2).fill(0x80000001) } })) };
+    r.rounds[0].events = [{ type: "shot", tick: 200, player: 0, weapon: "ak47", speed: 12.5, scoped: false, spray: 2 }];
+    const back = decodeReplay(encodeReplay(r));
+    expect(back.rounds[1].tracks.spotted).toBeInstanceOf(Uint32Array);
+    expect(back.rounds[1].tracks.spotted![3]).toBe(0x80000001);
+    expect(back.rounds[0].events).toEqual(r.rounds[0].events);
+  });
 });
 
 describe("sampling", () => {
