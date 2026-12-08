@@ -18,6 +18,12 @@ export const DUEL_CONFIG = {
   sightLookbackSec: 10,
   /** A sighting has to hold for this many 16 Hz samples to count. */
   sightMinSamples: 2,
+  /** In the exact-tick data, a sighting has to hold this many ticks (about 60 ms) to count. */
+  sightMinTicks: 4,
+  /** Reaction time only counts a first shot this soon after first sight; later is holding, not reacting. */
+  reactionMaxMs: 1500,
+  /** A first shot sooner than this after first sight is pre-aimed or pre-fired, not a reaction. */
+  reactionMinMs: 100,
   /** The winner dying this soon after the duel marks it "traded". */
   tradeSec: 4,
   /** Aim attribution: a shot belongs to the duel if the aim is within max(minAimDeg, body angle + aimMarginDeg). */
@@ -121,6 +127,8 @@ export interface DuelSide {
   firstHitTick: number | null;
   /** When this player first had the other spotted, for this engagement. */
   sightTick: number | null;
+  /** True when sightTick comes from the exact-tick data, false when from the 16 Hz track (±60 ms). */
+  sightExact: boolean;
   /** Duel accuracy rating 0..100; null with fewer than 2 graded shots. */
   rating: number | null;
   accurateShots: number;
@@ -128,7 +136,14 @@ export interface DuelSide {
   counterStrafes: number;
   /** Shots fired after moving (counter-strafed, slightly moving or moving). */
   movingStarts: number;
+  /** First sight to first shot, only when it was a real reaction (see `reaction`). */
   reactionMs: number | null;
+  /**
+   * reaction: fired 100 ms to 1.5 s after first seeing them. prefire: fired before or within 100 ms
+   * of seeing them (pre-aimed, wide-swung or pre-fired). held: saw them well before the fight or
+   * waited over 1.5 s. none: no shot or no spotting data.
+   */
+  reaction: "reaction" | "prefire" | "held" | "none";
   /** Speed at first sight, units/s (from the 16 Hz track). */
   speedAtSight: number | null;
 }
@@ -174,7 +189,11 @@ export interface PlayerDuelStats {
   winsSeenFirst: number;
   winsSeenSecond: number;
   duelsSeenSecond: number;
+  /** Median reaction, only with at least 3 clean reactions. */
   reactionMedianMs: number | null;
+  /** Duels that counted as clean reactions, and ones where they pre-aimed or pre-fired. */
+  reactions: number;
+  prefires: number;
   byWeapon: { weapon: string; duels: number; wins: number; rating: number | null; shots: number; accurate: number }[];
   vs: { opponent: number; duels: number; wins: number; rating: number | null }[];
   /** Shots by speed as a share of top speed, in 5% bins from 0 to 100% (last bin: above). */
@@ -263,14 +282,51 @@ function sees(replay: Replay, round: Round, viewer: number, target: number, s: n
   return ((sp[s * replay.players.length + target] >>> viewer) & 1) === 1;
 }
 
-/** Start of the sighting of `target` by `viewer` that is still on (or just ended) around `anchorTick`. */
-function sightStart(replay: Replay, round: Round, viewer: number, target: number, from: number, anchorTick: number): number | null {
+/** When `viewer` first saw `target` for this fight, and whether that tick is exact (64 Hz) or from the 16 Hz track. */
+interface Sight {
+  tick: number;
+  exact: boolean;
+}
+
+/** Sighting from the exact-tick data around fights, or undefined when no window covers it. */
+function fineSight(round: Round, viewer: number, target: number, from: number, anchorTick: number): Sight | null | undefined {
+  const win = round.sightWindows;
+  const sight = round.sight;
+  if (!win || !sight) return undefined;
+  // The window that holds the anchor (the first hit or the kill).
+  let ws = -1;
+  let we = -1;
+  for (let i = 0; i < win.length; i += 2) {
+    if (win[i] <= anchorTick && anchorTick <= win[i + 1] + 1) {
+      ws = win[i];
+      we = win[i + 1];
+      break;
+    }
+  }
+  if (ws < 0) return undefined;
+  let best: Sight | null = null;
+  for (let i = 0; i < sight.length; i += 4) {
+    if (sight[i] !== viewer || sight[i + 1] !== target) continue;
+    const f = sight[i + 2];
+    const t = sight[i + 3];
+    if (f < ws || f > we || t < from || f > anchorTick) continue;
+    // Ignore one-tick flickers unless the sighting runs into the anchor.
+    if (t - f + 1 < DUEL_CONFIG.sightMinTicks && t < anchorTick - 1) continue;
+    if (!best || f < best.tick) best = { tick: f, exact: f > ws };
+  }
+  return best;
+}
+
+/** When `viewer` first had `target` spotted for this fight (searching from `from` to the anchor), or null. */
+function sightStart(replay: Replay, round: Round, viewer: number, target: number, from: number, anchorTick: number): Sight | null {
   if (!round.tracks.spotted) return null;
+  const fine = fineSight(round, viewer, target, from, anchorTick);
+  if (fine && fine.exact) return fine;
+  // Coarse: the 16 Hz track. Earliest held sighting at or after `from`, walked back to when it began.
   const rate = replay.meta.tickRate;
-  const sFrom = sampleAt(replay, round, from);
+  const sFrom = sampleAt(replay, round, fine ? fine.tick : from);
   const sAnchor = sampleAt(replay, round, anchorTick);
   const sMin = sampleAt(replay, round, Math.max(round.freezeEndTick, anchorTick - DUEL_CONFIG.sightLookbackSec * rate));
-  // Earliest held sighting at or after `from`, up to the anchor.
   let s = -1;
   for (let i = sFrom; i <= sAnchor; i++) {
     let held = true;
@@ -282,10 +338,9 @@ function sightStart(replay: Replay, round: Round, viewer: number, target: number
       break;
     }
   }
-  if (s < 0) return null;
-  // If it was already on at `from`, walk back to when it began.
+  if (s < 0) return fine ?? null;
   while (s > sMin && sees(replay, round, viewer, target, s - 1)) s--;
-  return round.tracks.firstTick + s * replay.meta.sampleStride;
+  return { tick: round.tracks.firstTick + s * replay.meta.sampleStride, exact: false };
 }
 
 function median(xs: number[]): number | null {
@@ -425,13 +480,13 @@ export function analyzeDuels(replay: Replay): DuelReport {
       const lSight = sightStart(replay, round, loser, winner, lookFrom, endTick);
       const sightFloor = firstSeed - DUEL_CONFIG.lookbackSec * rate;
       const startCandidates = [firstSeed, firstShot];
-      for (const t of [wSight, lSight]) if (t !== null && t >= sightFloor) startCandidates.push(t);
+      for (const t of [wSight, lSight]) if (t !== null && t.tick >= sightFloor) startCandidates.push(t.tick);
       const startTick = Math.max(round.freezeEndTick, Math.min(...startCandidates));
 
       const sides = [winner, loser].map((p, i) => {
         const other = i === 0 ? loser : winner;
         const ss = i === 0 ? wShots : lShots;
-        return buildSide(replay, round, p, other, ss, hurts, kill, i === 0 ? wSight : lSight, startTick, endTick);
+        return buildSide(replay, round, p, other, ss, hurts, kill, i === 0 ? wSight : lSight, sightFloor, startTick, endTick);
       }) as [DuelSide, DuelSide];
 
       const [wx, wy, wz] = posAt(replay, round, winner, endTick);
@@ -440,11 +495,13 @@ export function analyzeDuels(replay: Replay): DuelReport {
 
       let seenFirst: Duel["seenFirst"] = null;
       let seenFirstMs: number | null = null;
-      if (wSight !== null || lSight !== null) {
-        if (wSight !== null && (lSight === null || wSight < lSight)) seenFirst = 0;
-        else if (lSight !== null && (wSight === null || lSight < wSight)) seenFirst = 1;
+      const wT = wSight?.tick ?? null;
+      const lT = lSight?.tick ?? null;
+      if (wT !== null || lT !== null) {
+        if (wT !== null && (lT === null || wT < lT)) seenFirst = 0;
+        else if (lT !== null && (wT === null || lT < wT)) seenFirst = 1;
         else seenFirst = -1;
-        if (wSight !== null && lSight !== null) seenFirstMs = Math.round((Math.abs(wSight - lSight) * 1000) / rate);
+        if (wT !== null && lT !== null) seenFirstMs = Math.round((Math.abs(wT - lT) * 1000) / rate);
       }
       let peeker: Duel["peeker"] = null;
       const v0 = sides[0].speedAtSight;
@@ -514,7 +571,8 @@ function buildSide(
   ss: ShotEvent[],
   hurts: HurtEvent[],
   kill: KillEvent,
-  sightTick: number | null,
+  sight: Sight | null,
+  sightFloor: number,
   startTick: number,
   endTick: number,
 ): DuelSide {
@@ -564,7 +622,21 @@ function buildSide(
 
   const hpStart = round.tracks.health[sampleAt(replay, round, startTick) * P + p];
   const firstShotTick = ss[0]?.tick ?? null;
+  const sightTick = sight?.tick ?? null;
   const sightS = sightTick !== null ? sampleAt(replay, round, sightTick) : null;
+  let reaction: DuelSide["reaction"] = "none";
+  let reactionMs: number | null = null;
+  if (sightTick !== null && firstShotTick !== null) {
+    const ms = ((firstShotTick - sightTick) * 1000) / rate;
+    if (sightTick < sightFloor || ms > DUEL_CONFIG.reactionMaxMs) reaction = "held";
+    else if (ms < DUEL_CONFIG.reactionMinMs) reaction = "prefire";
+    else {
+      reaction = "reaction";
+      reactionMs = Math.round(ms);
+    }
+  } else if (firstShotTick !== null && round.tracks.spotted) {
+    reaction = "prefire"; // fired without ever having them spotted
+  }
   return {
     player: p,
     weapon,
@@ -576,12 +648,14 @@ function buildSide(
     firstShotTick,
     firstHitTick: myHurts[0]?.tick ?? null,
     sightTick,
+    sightExact: !!sight?.exact,
     rating: ratingOf(out),
     accurateShots: out.filter((s) => s.accurate).length,
     inaccurateHits: out.filter((s) => s.hit && !s.accurate).length,
     counterStrafes: out.filter((s) => s.cls === "strafe").length,
     movingStarts: out.filter((s) => s.cls === "strafe" || s.cls === "slight" || s.cls === "moving").length,
-    reactionMs: sightTick !== null && firstShotTick !== null && firstShotTick >= sightTick ? Math.round(((firstShotTick - sightTick) * 1000) / rate) : null,
+    reactionMs,
+    reaction,
     speedAtSight: sightS !== null ? Math.round(trackSpeed(replay, round, p, sightS)) : null,
   };
 }
@@ -626,7 +700,14 @@ function playerStats(replay: Replay, duels: Duel[]): PlayerDuelStats[] {
       winsSeenFirst: sawFirst.filter(won).length,
       winsSeenSecond: sawSecond.filter(won).length,
       duelsSeenSecond: sawSecond.length,
-      reactionMedianMs: median(mine.map((d) => d.sides[side(d)].reactionMs).filter((r): r is number => r !== null)),
+      ...(() => {
+        const rs = mine.map((d) => d.sides[side(d)].reactionMs).filter((r): r is number => r !== null);
+        return {
+          reactionMedianMs: rs.length >= 3 ? median(rs) : null,
+          reactions: rs.length,
+          prefires: mine.filter((d) => d.sides[side(d)].reaction === "prefire").length,
+        };
+      })(),
       byWeapon: [...groupBy((d) => d.sides[side(d)].weapon).entries()]
         .map(([weapon, ds]) => {
           const sh = ds.flatMap((d) => d.sides[side(d)].shots);

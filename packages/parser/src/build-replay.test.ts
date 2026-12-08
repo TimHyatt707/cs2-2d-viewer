@@ -11,10 +11,20 @@ function fakeWasm(opts: { shotsFail?: boolean; spotsFail?: boolean } = {}): Pars
   const fill = <T,>(v: T) => new Array<T>(n).fill(v);
   return {
     parseHeader: () => ({ map_name: "de_mirage" }),
-    parseTicks: (_d, props): Record<string, unknown[]> => {
+    parseTicks: (_d, props, wanted): Record<string, unknown[]> => {
       if (props.includes("approximate_spotted_by")) {
         if (opts.spotsFail) throw new Error("RuntimeError: unreachable");
-        return { tick: ticks, steamid: sids, approximate_spotted_by: sids.map((s) => (s === "1" ? ["2"] : [])) };
+        // Player 1 is spotted by player 2 from tick 590 on.
+        const tk: number[] = [], sd: string[] = [], sp: string[][] = [];
+        for (const t of Array.from(wanted)) {
+          if (t > 2000) break;
+          for (const sid of ["1", "2"]) {
+            tk.push(t);
+            sd.push(sid);
+            sp.push(sid === "1" && t >= 590 ? ["2"] : []);
+          }
+        }
+        return { tick: tk, steamid: sd, approximate_spotted_by: sp };
       }
       return {
         tick: ticks, steamid: sids, team_num: teams, name: sids.map((s) => `p${s}`), X: fill(0), Y: fill(0), Z: fill(0), yaw: fill(0),
@@ -31,6 +41,7 @@ function fakeWasm(opts: { shotsFail?: boolean; spotsFail?: boolean } = {}): Pars
         { tick: 0, event_name: "round_start" },
         { tick: 100, event_name: "round_freeze_end", total_rounds_played: 0 },
         { tick: 500, event_name: "weapon_fire", user_steamid: "1", weapon: "weapon_ak47" },
+        { tick: 600, event_name: "player_hurt", attacker_steamid: "2", user_steamid: "1", weapon: "m4a1", dmg_health: 20, health: 80 },
         { tick: 1900, event_name: "round_end", winner: 2, reason: "ct_killed" },
       ];
     },
@@ -44,7 +55,12 @@ describe("buildReplay", () => {
     const shot = r.rounds[0].events.find((e) => e.type === "shot");
     expect(shot).toMatchObject({ speed: 50, scoped: false });
     const P = r.players.length;
-    expect(r.rounds[0].tracks.spotted![1 * P + 0]).toBe(1 << 1);
+    expect(r.rounds[0].tracks.spotted![(600 / 4) * P + 0]).toBe(1 << 1);
+    // Exact-tick sighting before the hit: player index 1 saw player 0 from tick 590.
+    const w = r.rounds[0].sightWindows!;
+    expect(w[0]).toBeLessThanOrEqual(600 - 256);
+    expect(w[1]).toBeGreaterThanOrEqual(600);
+    expect(r.rounds[0].sight).toEqual([1, 0, 590, w[1]]);
   });
 
   it("still builds the replay when the optional passes fail", () => {
