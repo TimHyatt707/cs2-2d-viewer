@@ -172,4 +172,32 @@ describe("duel detection", () => {
     expect(rep.duels[0].sides[0].shots).toHaveLength(0);
     expect(rep.duels[0].sides[0].hits).toBe(1);
   });
+
+  it("uses exact-tick sightings for reaction time when they're there", () => {
+    const r = replay(
+      [shot(110, 0, "weapon_ak47", 0), hurt(118, 0, 1, "ak47", 100), kill(118, 0, 1, "ak47")],
+      tracks({ spotted: (s) => (s >= 20 ? 1 : 0) }),
+    );
+    r.rounds[0].sightWindows = [60, 118];
+    r.rounds[0].sight = [0, 1, 79, 80, 0, 1, 93, 118]; // a 2-tick flicker at 79, then seen from 93
+    const d = analyzeDuels(r).duels[0];
+    expect(d.sides[0].sightTick).toBe(93);
+    expect(d.sides[0].sightExact).toBe(true);
+    expect(d.sides[0].reaction).toBe("reaction");
+    expect(d.sides[0].reactionMs).toBe(Math.round(((110 - 93) * 1000) / 64));
+  });
+
+  it("calls a shot right after first sight a pre-aim, not a reaction", () => {
+    const r = replay([shot(82, 0, "weapon_ak47", 0), hurt(82, 0, 1, "ak47", 100), kill(82, 0, 1, "ak47")], tracks({ spotted: (s) => (s >= 20 ? 1 : 0) }));
+    const d = analyzeDuels(r).duels[0];
+    expect(d.sides[0].reaction).toBe("prefire");
+    expect(d.sides[0].reactionMs).toBeNull();
+  });
+
+  it("doesn't count a reaction when they'd been watching long before the fight", () => {
+    const r = replay([shot(380, 0, "weapon_ak47", 0), hurt(380, 0, 1, "ak47", 100), kill(380, 0, 1, "ak47")], tracks({ spotted: () => 1 }));
+    const d = analyzeDuels(r).duels[0];
+    expect(d.sides[0].reaction).toBe("held");
+    expect(d.sides[0].reactionMs).toBeNull();
+  });
 });

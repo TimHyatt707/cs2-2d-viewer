@@ -15,6 +15,13 @@ interface Props {
 }
 
 const H = 120;
+const REACTION_SHORT = { reaction: "", prefire: "Pre-aimed / pre-fired", held: "Was already watching", none: "No reaction data" } as const;
+const REACTION_HELP = {
+  reaction: "Time from first having the enemy spotted to the first shot at them.",
+  prefire: "Fired before, or within 100 ms of, the enemy showing up: not counted as a reaction.",
+  held: "Had the enemy in sight well before the fight, or waited more than 1.5 s: not counted as a reaction.",
+  none: "No shot, or no spotting data in this demo.",
+} as const;
 const PAD = { l: 34, r: 8, t: 8, b: 18 };
 const VMAX = 260;
 
@@ -59,6 +66,10 @@ export function DuelStrip({ replay, duel, tick, onSeek, onPrev, onNext, onClose 
                   <ShotPills shots={s.shots} />
                   <br />
                   <small>{g ? g.label : s.shots.length ? `${s.accurateShots} of ${s.shots.length} stopped` : "no shots"}</small>
+                  <br />
+                  <small title={REACTION_HELP[s.reaction]}>
+                    {s.reaction === "reaction" ? `Reacted in ${s.reactionMs} ms${s.sightExact ? "" : " (±60 ms)"}` : REACTION_SHORT[s.reaction]}
+                  </small>
                 </span>
               </span>
             );

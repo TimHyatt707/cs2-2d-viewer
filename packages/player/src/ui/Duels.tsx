@@ -224,7 +224,13 @@ function PlayerBreakdown({ replay, stats: s, report }: { replay: Replay; stats: 
     ["Counter-strafed", pct(s.counterStrafes, s.movingStarts), "when moving before a shot"],
     ["Headshot kills", pct(s.headshotKills, s.wins), `${s.headshotKills} of ${s.wins} wins`],
     ["Saw enemy first", pct(s.seenFirst, s.sightKnown), `in ${s.sightKnown} duels`],
-    ["Reaction", s.reactionMedianMs !== null ? `${Math.round(s.reactionMedianMs)} ms` : "—", "sight to first shot"],
+    [
+      "Reaction (median)",
+      s.reactionMedianMs !== null ? `${Math.round(s.reactionMedianMs)} ms` : "—",
+      s.reactionMedianMs !== null
+        ? `from ${s.reactions} clean sightings${s.prefires ? ` · ${s.prefires} pre-aimed` : ""}`
+        : `needs 3+ clean sightings (has ${s.reactions})`,
+    ],
   ];
   const takeaways = playerTakeaways(s, (p) => replay.players[p]?.name ?? "?");
   const histMax = Math.max(1, ...s.speedHist);

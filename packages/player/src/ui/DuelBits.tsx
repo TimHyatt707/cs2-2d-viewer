@@ -111,7 +111,12 @@ export function HowToRead() {
             <h4>Terms</h4>
             <p><b>Counter-strafed:</b> was moving, tapped the opposite key to stop, then shot. The right way to take a peek.</p>
             <p><b>Inaccurate hit:</b> a bullet that landed while moving. It counts as damage, but it's luck, not aim.</p>
-            <p><b>Saw first:</b> who had the other on their radar first (line of sight). Approximate.</p>
+            <p><b>Saw first:</b> who had the other spotted first (the game's line-of-sight flag). Approximate.</p>
+            <p>
+              <b>Reaction time:</b> from first having the enemy spotted to the first shot at them. Only counted when the shot came 100 ms to 1.5 s
+              later. Faster means pre-aimed or pre-fired; slower, or already in sight before the fight, means holding rather than reacting.
+              The median needs at least 3 clean sightings.
+            </p>
           </div>
         </div>
       )}

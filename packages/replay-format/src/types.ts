@@ -163,6 +163,15 @@ export interface RoundInfo {
   clanCT: string;
   /** Each player's equipment value once buying is done (by player index; 0 = not playing). Missing in older replays. */
   equip?: number[];
+  /**
+   * Exact-tick sightings around each fight, for reaction times. `sightWindows` is a flat list of
+   * [firstTick, lastTick] ranges read at every tick; `sight` is a flat list of
+   * [viewer, target, fromTick, toTick] intervals in which `viewer` had `target` spotted, clipped
+   * to those ranges (an interval that starts at its window's first tick may have started earlier).
+   * Missing in replays parsed before reaction times were refined.
+   */
+  sightWindows?: number[];
+  sight?: number[];
 }
 
 export interface Round extends RoundInfo {
