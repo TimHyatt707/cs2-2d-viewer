@@ -29,7 +29,7 @@ export function Duels({ replay, report, initialPlayer, onWatch, onClose }: Props
   const [round, setRound] = useState(-1);
   const [weapon, setWeapon] = useState("");
   const [outcome, setOutcome] = useState<"all" | "won" | "lost">("all");
-  const [kind, setKind] = useState<"all" | "mutual" | "onesided">("all");
+  const [kind, setKind] = useState<"all" | "mutual" | "onesided" | "jumpspray">("all");
   const [sight, setSight] = useState<"all" | "first" | "second">("all");
   const [sort, setSort] = useState<SortKey>("time");
   const me = scope.kind === "player" ? scope.player : -1;
@@ -41,7 +41,8 @@ export function Duels({ replay, report, initialPlayer, onWatch, onClose }: Props
     if (round >= 0) ds = ds.filter((d) => d.roundIndex === round);
     if (weapon) ds = ds.filter((d) => (me < 0 ? d.sides.some((s) => s.weapon === weapon) : d.sides[sideOf(d)].weapon === weapon));
     if (outcome !== "all" && me >= 0) ds = ds.filter((d) => (sideOf(d) === 0) === (outcome === "won"));
-    if (kind !== "all") ds = ds.filter((d) => d.kind === kind);
+    if (kind === "jumpspray") ds = ds.filter((d) => (me < 0 ? d.jumpSpray : d.sides[sideOf(d)].jumpSpray));
+    else if (kind !== "all") ds = ds.filter((d) => d.kind === kind);
     if (sight !== "all") {
       // With a player picked: did they see first? Otherwise: did the winner see first?
       ds = ds.filter((d) => (d.seenFirst === 0 || d.seenFirst === 1) && (d.seenFirst === sideOf(d)) === (sight === "first"));
@@ -125,6 +126,7 @@ export function Duels({ replay, report, initialPlayer, onWatch, onClose }: Props
                 <option value="all">Mutual and one-sided</option>
                 <option value="mutual">Mutual only</option>
                 <option value="onesided">One-sided only</option>
+                <option value="jumpspray">Jump sprays only</option>
               </select>
               {report.hasSpotting && (
                 <select value={sight} onChange={(e) => setSight(e.target.value as typeof sight)}>
@@ -179,7 +181,7 @@ export function Duels({ replay, report, initialPlayer, onWatch, onClose }: Props
                         <ShotPills shots={l.shots} />
                       </td>
                       <td>{sightLabel(d, name)}</td>
-                      <td className="cs2v-duel-tags">{tags(d).map((t) => <span key={t}>{t}</span>)}</td>
+                      <td className="cs2v-duel-tags">{tags(d, name).map((t) => <span key={t} className={t.startsWith("Jump spray") ? "warn" : undefined}>{t}</span>)}</td>
                     </tr>
                     <tr className="cs2v-duel-verdict">
                       <td colSpan={4}>{duelVerdict(d, name)}</td>
@@ -202,8 +204,9 @@ function sightLabel(d: Duel, name: (p: number) => string): string {
   return d.seenFirstMs !== null ? `${who} +${d.seenFirstMs} ms` : who;
 }
 
-function tags(d: Duel): string[] {
+function tags(d: Duel, name: (p: number) => string): string[] {
   const t: string[] = [];
+  for (const s of d.sides) if (s.jumpSpray) t.push(`Jump spray: ${name(s.player)}`);
   if (d.kind === "onesided") t.push("One-sided");
   if (d.crossfire) t.push("Crossfire");
   if (d.traded) t.push("Traded");
