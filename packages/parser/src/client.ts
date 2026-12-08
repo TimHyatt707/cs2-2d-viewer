@@ -40,7 +40,13 @@ export class DemoParser {
         }
         worker.removeEventListener("message", onMessage);
         worker.removeEventListener("error", onError);
-        if (msg.kind === "done") resolve({ replay: decodeReplay(msg.replay), bytes: msg.replay });
+        if (msg.kind === "done") {
+          if (msg.tainted) {
+            this.worker?.terminate();
+            this.worker = null;
+          }
+          resolve({ replay: decodeReplay(msg.replay), bytes: msg.replay });
+        }
         else reject(new Error(friendlyError(msg.message)));
       };
       const onError = (ev: ErrorEvent) => {

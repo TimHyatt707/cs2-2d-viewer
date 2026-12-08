@@ -21,6 +21,7 @@ const STAGE_TEXT: Record<string, string> = {
   positions: "Reading player positions",
   events: "Reading kills, rounds and bomb events",
   grenades: "Tracing grenades",
+  duels: "Reading shots for duel accuracy",
   building: "Building the replay",
 };
 
@@ -194,7 +195,7 @@ export function App() {
   }
 
   const busy = status.kind === "reading" || status.kind === "parsing";
-  const stages = ["unpacking", "header", "positions", "events", "grenades", "building"].filter((s) => s !== "unpacking" || (status.kind === "parsing" && status.compressed));
+  const stages = ["unpacking", "header", "positions", "events", "grenades", "duels", "building"].filter((s) => s !== "unpacking" || (status.kind === "parsing" && status.compressed));
   const stageIdx = status.kind === "parsing" && status.progress ? stages.indexOf(status.progress.stage) : -1;
   return (
     <div
@@ -377,7 +378,7 @@ function ago(ms: number): string {
 }
 
 const MAPS = ["de_mirage", "de_inferno", "de_dust2", "de_nuke", "de_ancient", "de_anubis", "de_train", "de_overpass", "de_vertigo", "de_cache"];
-const STAGE_SHORT: Record<string, string> = { unpacking: "Unzip", header: "Header", positions: "Positions", events: "Events", grenades: "Grenades", building: "Replay" };
+const STAGE_SHORT: Record<string, string> = { unpacking: "Unzip", header: "Header", positions: "Positions", events: "Events", grenades: "Grenades", duels: "Duels", building: "Replay" };
 
 function CopyPath({ path }: { path: string }) {
   const [copied, setCopied] = useState(false);
