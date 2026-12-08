@@ -40,7 +40,12 @@ One codebase, so the Tauri desktop app (Phase 3) can reuse everything:
 2. `build-replay.ts` cuts that into rounds (dropping warm-up and restarted rounds), follows teams
    across half-time for the score, and packs each round into typed arrays. A 283 MB pro demo
    becomes about 9 MB raw / 2.6 MB gzipped, and parses in about 10 s in Chrome.
-3. The player keeps the current tick as a decimal, interpolates between samples every frame, and
+3. Each shot also carries the shooter's speed, crouch, scope and aim at that exact tick, and the
+   16 Hz samples record who had whom spotted. The Duels panel (`packages/player/src/duels.ts`)
+   uses this to find every rifle 1v1 that ended in a kill, grade each shot as accurate (speed at or
+   below 34% of the weapon's top speed) or not, and show who saw whom first. Thresholds and the
+   rifle list live in `DUEL_CONFIG` and `DUEL_WEAPONS` at the top of that file.
+4. The player keeps the current tick as a decimal, interpolates between samples every frame, and
    draws with WebGL. React re-renders the panels about 10 times a second.
 
 ## Updating after a CS2 patch
@@ -54,6 +59,7 @@ One codebase, so the Tauri desktop app (Phase 3) can reuse everything:
 ## Keyboard
 
 Space play/pause · ← → 5 s (Shift: 1 s) · ↑ ↓ speed · `,` `.` step · `[` `]` previous/next round ·
+`D` duels ·
 mouse wheel zoom · drag to pan · double-click to reset the view.
 
 ## Credits

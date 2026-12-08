@@ -22,6 +22,7 @@ const TRACK_FIELDS = {
   flash: Uint8Array,
   grenadePath: Float32Array,
   place: Uint8Array,
+  spotted: Uint32Array,
 } as const;
 type TrackField = keyof typeof TRACK_FIELDS;
 const FIELD_NAMES = Object.keys(TRACK_FIELDS) as TrackField[];

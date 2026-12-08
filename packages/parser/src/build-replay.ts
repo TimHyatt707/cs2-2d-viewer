@@ -58,6 +58,26 @@ const TICK_PROPS = [
   "team_clan_name",
   "last_place_name",
   "current_equip_value",
+  "approximate_spotted_by",
+];
+
+/** Player props attached to every event (user_X, attacker_X...). Shots use the movement ones. */
+const EVENT_PLAYER_PROPS = [
+  "X",
+  "Y",
+  "Z",
+  "velocity_X",
+  "velocity_Y",
+  "velocity_Z",
+  "pitch",
+  "yaw",
+  "is_airborne",
+  "ducking",
+  "duck_amount",
+  "is_walking",
+  "is_scoped",
+  "shots_fired",
+  "accuracy_penalty",
 ];
 
 const EVENTS = [
@@ -99,7 +119,7 @@ export function buildReplay(wasm: ParserWasm, demo: Uint8Array, opts: BuildOptio
   const cols = wasm.parseTicks(demo, TICK_PROPS, wanted);
 
   opts.onStage?.("events");
-  const events = wasm.parseEvents(demo, EVENTS, ["X", "Y", "Z"], ["total_rounds_played"]);
+  const events = wasm.parseEvents(demo, EVENTS, EVENT_PLAYER_PROPS, ["total_rounds_played"]);
   events.sort((a, b) => a.tick - b.tick);
 
   opts.onStage?.("grenades");
@@ -200,6 +220,8 @@ function assemble(
   const ALIVE = col<boolean>("is_alive"), FLASH = col<number>("flash_duration"), CLAN = col<string>("team_clan_name");
   const PLACE = col<string>("last_place_name");
   const EQUIP = col<number>("current_equip_value");
+  const SPOTTED = col<unknown>("approximate_spotted_by");
+  const hasSpotted = SPOTTED.length === rowCount && rowCount > 0;
 
   const outRounds: Round[] = rounds.map((r) => {
     const firstTick = Math.floor(r.startTick / stride) * stride;
@@ -221,6 +243,7 @@ function assemble(
       flash: new Uint8Array(n),
       grenadePath: new Float32Array(0),
       place: new Uint8Array(n),
+      ...(hasSpotted ? { spotted: new Uint32Array(n) } : {}),
     };
     let clanT = "";
     let clanCT = "";
@@ -249,6 +272,7 @@ function assemble(
           tracks.team[k] = team;
           tracks.flags[k] = (ALIVE[i] ? FLAG_ALIVE : 0) | (HELM[i] ? FLAG_HELMET : 0) | (KIT[i] ? FLAG_DEFUSER : 0);
           tracks.flash[k] = clamp(Math.round((FLASH[i] ?? 0) * 10), 255);
+          if (tracks.spotted) tracks.spotted[k] = spottedMask(SPOTTED[i], pidx);
           // Names are read after freeze time: sides may still be swapping at round start.
           if (CLAN[i] && firstTick + s * stride >= r.freezeEndTick) {
             if (team === TEAM_T) clanT ||= CLAN[i];
@@ -382,6 +406,43 @@ function findRounds(events: GameEvent[], lastTick: number): RoundSkeleton[] {
   return rounds;
 }
 
+/** Bitmask of the players (index < 32) in a list of steamids. */
+function spottedMask(list: unknown, pidx: (sid: unknown) => number): number {
+  if (!Array.isArray(list)) return 0;
+  let m = 0;
+  for (const sid of list) {
+    const q = pidx(sid);
+    if (q >= 0 && q < 32) m |= 1 << q;
+  }
+  return m >>> 0;
+}
+
+/** The shooter's movement and aim at a weapon_fire, rounded to keep the replay small. */
+function shotState(e: GameEvent) {
+  const num = (k: string) => (typeof e[k] === "number" && Number.isFinite(e[k]) ? (e[k] as number) : undefined);
+  const r1 = (v: number) => Math.round(v * 10) / 10;
+  const out: Record<string, number | boolean> = {};
+  const vx = num("user_velocity_X");
+  const vy = num("user_velocity_Y");
+  if (vx !== undefined && vy !== undefined) out.speed = r1(Math.hypot(vx, vy));
+  const vz = num("user_velocity_Z");
+  if (vz !== undefined) out.vz = r1(vz);
+  const pitch = num("user_pitch");
+  if (pitch !== undefined) out.pitch = r1(pitch);
+  const yaw = num("user_yaw");
+  if (yaw !== undefined) out.yaw = r1(yaw);
+  if (typeof e.user_is_airborne === "boolean") out.air = e.user_is_airborne;
+  const duckAmt = num("user_duck_amount");
+  if (typeof e.user_ducking === "boolean" || duckAmt !== undefined) out.duck = !!e.user_ducking || (duckAmt ?? 0) >= 0.5;
+  if (typeof e.user_is_walking === "boolean") out.walk = e.user_is_walking;
+  if (typeof e.user_is_scoped === "boolean") out.scoped = e.user_is_scoped;
+  const spray = num("user_shots_fired");
+  if (spray !== undefined) out.spray = spray;
+  const pen = num("user_accuracy_penalty");
+  if (pen !== undefined) out.pen = Math.round(pen * 10000) / 10000;
+  return out;
+}
+
 function roundEvents(events: GameEvent[], from: number, to: number, pidx: (sid: unknown) => number): ReplayEvent[] {
   const out: ReplayEvent[] = [];
   const pos = (e: GameEvent, who: string): [number, number, number] | null =>
@@ -431,7 +492,7 @@ function roundEvents(events: GameEvent[], from: number, to: number, pidx: (sid: 
         });
         break;
       case "weapon_fire":
-        out.push({ type: "shot", tick: e.tick, player: pidx(e.user_steamid), weapon: String(e.weapon ?? "") });
+        out.push({ type: "shot", tick: e.tick, player: pidx(e.user_steamid), weapon: String(e.weapon ?? ""), ...shotState(e) });
         break;
       case "bomb_pickup":
       case "bomb_dropped":
