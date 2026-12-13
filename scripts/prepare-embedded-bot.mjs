@@ -24,12 +24,44 @@ if (process.platform !== "win32") {
   process.exit(0);
 }
 
-const npm = (args, cwd) => execFileSync(process.platform === "win32" ? "npm.cmd" : "npm", args, { cwd, stdio: "inherit", shell: true });
+const npm = (args, cwd) => execFileSync(`npm ${args.join(" ")}`, { cwd, stdio: "inherit", shell: true });
 
 // The bot's packages: install them in match-bot once if needed (CI), then copy and drop dev ones.
 if (!fs.existsSync(path.join(bot, "node_modules", "steam-user"))) {
   console.log("prepare-embedded-bot: installing the bot's packages");
   npm(["ci", "--ignore-scripts"], bot);
+}
+
+// Don't ship packages with known high or critical vulnerabilities. If the audit can't run (offline),
+// say so and carry on; set ALLOW_VULNERABLE_BOT=1 to build anyway (e.g. while waiting for a fix).
+{
+  let report = null;
+  try {
+    report = JSON.parse(execFileSync("npm audit --omit=dev --json", { cwd: bot, encoding: "utf8", shell: true, stdio: ["ignore", "pipe", "ignore"] }));
+  } catch (e) {
+    // npm audit exits non-zero when it finds something; its report is still on stdout.
+    try {
+      report = JSON.parse(e.stdout);
+    } catch {
+      report = null;
+    }
+  }
+  const counts = report?.metadata?.vulnerabilities;
+  if (!counts) {
+    console.warn("prepare-embedded-bot: couldn't run npm audit (offline?); not checking the bot's packages for vulnerabilities.");
+  } else if (counts.high + counts.critical > 0) {
+    const names = Object.entries(report.vulnerabilities)
+      .filter(([, v]) => v.severity === "high" || v.severity === "critical")
+      .map(([n, v]) => `${n} (${v.severity})`);
+    const msg = `prepare-embedded-bot: the bot's packages have known vulnerabilities: ${names.join(", ")}. Run npm audit in match-bot.`;
+    if (process.env.ALLOW_VULNERABLE_BOT !== "1") {
+      console.error(msg);
+      process.exit(1);
+    }
+    console.warn(msg + " Building anyway (ALLOW_VULNERABLE_BOT=1).");
+  } else {
+    console.log(`prepare-embedded-bot: npm audit found no high or critical issues (${counts.total} lower).`);
+  }
 }
 
 fs.rmSync(out, { recursive: true, force: true });
