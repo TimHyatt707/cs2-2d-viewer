@@ -115,14 +115,8 @@ pub async fn bot_install(app: AppHandle, api_key: Option<String>, demos_folder: 
 fn install(app: &AppHandle, api_key: Option<String>, demos_folder: Option<String>) -> Result<(), String> {
     let docker = docker_exe().ok_or("Docker Desktop isn't installed.")?;
     let dir = bot_dir(app)?;
-    std::fs::create_dir_all(dir.join("src")).map_err(|e| format!("Couldn't create {}: {e}", dir.display()))?;
     log(app, &format!("Writing the bot to {}", dir.display()));
-    for (name, text) in BOT_FILES {
-        std::fs::write(dir.join(name), text).map_err(|e| format!("Couldn't write {name}: {e}"))?;
-    }
-    // Replace src/ entirely, so files removed from the bot don't linger.
-    let _ = std::fs::remove_dir_all(dir.join("src"));
-    BOT_SRC.extract(dir.join("src")).map_err(|e| format!("Couldn't write the bot's code: {e}"))?;
+    write_bot_files(&dir)?;
 
     // Settings: keep what's there, fill in what's new or missing.
     let env_path = dir.join(".env");
@@ -218,7 +212,38 @@ pub fn docker_start() -> Result<(), String> {
     Command::new(exe).spawn().map(|_| ()).map_err(|e| format!("Couldn't start Docker Desktop: {e}"))
 }
 
+/// Pages the setup screen links to. Only these open, so the web view can't launch anything else.
+const LINKS: &[&str] = &[
+    "https://www.docker.com/products/docker-desktop/",
+    "https://docs.docker.com/desktop/setup/install/windows-install/",
+    "https://steamcommunity.com/dev/apikey",
+];
+
+/// Opens one of the setup screen's help pages in the default browser.
+#[tauri::command]
+pub fn open_link(url: String) -> Result<(), String> {
+    if !LINKS.contains(&url.as_str()) {
+        return Err("That link isn't one the app opens.".into());
+    }
+    // explorer.exe hands an https URL to the default browser.
+    Command::new("explorer.exe").arg(&url).spawn().map(|_| ()).map_err(|e| format!("Couldn't open {url}: {e}"))
+}
+
 // --- helpers ---
+
+/// Writes the embedded bot into `dir`, replacing its code; .env, data/ and the rest are left alone.
+fn write_bot_files(dir: &Path) -> Result<(), String> {
+    std::fs::create_dir_all(dir).map_err(|e| format!("Couldn't create {}: {e}", dir.display()))?;
+    for (name, text) in BOT_FILES {
+        std::fs::write(dir.join(name), text).map_err(|e| format!("Couldn't write {name}: {e}"))?;
+    }
+    // Replace src/ entirely, so files removed from the bot don't linger. extract() needs the
+    // folder to exist.
+    let src = dir.join("src");
+    let _ = std::fs::remove_dir_all(&src);
+    std::fs::create_dir_all(&src).map_err(|e| format!("Couldn't create {}: {e}", src.display()))?;
+    BOT_SRC.extract(&src).map_err(|e| format!("Couldn't write the bot's code to {}: {e}", src.display()))
+}
 
 fn bot_dir(app: &AppHandle) -> Result<PathBuf, String> {
     app.path().app_local_data_dir().map(|d| d.join("match-bot")).map_err(|e| e.to_string())
@@ -377,6 +402,22 @@ mod tests {
             assert!(!p.contains(".env") && !p.contains("node_modules"), "{p}");
         }
         assert_eq!(bundle_version().len(), 16);
+    }
+
+    #[test]
+    fn writes_the_bot_into_a_new_folder_and_over_an_old_one() {
+        let dir = std::env::temp_dir().join(format!("cs2v-bot-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        write_bot_files(&dir).unwrap(); // the folder doesn't exist yet
+        assert!(dir.join("Dockerfile").is_file());
+        assert!(dir.join("src").join("main.ts").is_file());
+        // A second write replaces src/ (dropping stale files) and keeps .env.
+        std::fs::write(dir.join("src").join("stale.ts"), "x").unwrap();
+        std::fs::write(dir.join(".env"), "BOT_TOKEN=keep").unwrap();
+        write_bot_files(&dir).unwrap();
+        assert!(!dir.join("src").join("stale.ts").exists());
+        assert_eq!(std::fs::read_to_string(dir.join(".env")).unwrap(), "BOT_TOKEN=keep");
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

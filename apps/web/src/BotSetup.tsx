@@ -1,7 +1,18 @@
 // Setting up the match bot on this computer from the desktop app: checks Docker, asks for the
 // Steam Web API key and a demos folder, then builds and starts the bot (bot_setup.rs).
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { botInstall, botSetupStatus, dockerInstall, dockerStart, onBotSetupLog, type BotSetupStatus } from "./demo-source/bot-setup";
+import {
+  botInstall,
+  botSetupStatus,
+  DOCKER_DOCS,
+  DOCKER_DOWNLOAD,
+  dockerInstall,
+  dockerStart,
+  onBotSetupLog,
+  openLink,
+  STEAM_API_KEY_PAGE,
+  type BotSetupStatus,
+} from "./demo-source/bot-setup";
 import { pickFolder } from "./demo-source/desktop";
 import type { BotSettings } from "./demo-source/bot";
 
@@ -120,24 +131,51 @@ function SetupWizard({
         {st.dockerRunning && <span className="bot-ok">✓ Running</span>}
       </p>
       <p className="muted">
-        The match bot runs in Docker Desktop, so Docker Desktop has to be installed, and running whenever you want new matches downloaded. It starts
-        with Windows by default.
+        The match bot runs in Docker Desktop, so Docker Desktop has to be installed, and running whenever you want new matches downloaded. It's free
+        for personal use.
       </p>
-      {!st.dockerInstalled ? (
+      {!st.dockerInstalled && (
         <div className="bot-actions">
           <button disabled={working !== null} onClick={() => run("docker", dockerInstall)}>
-            {working === "docker" ? "Installing…" : "Install Docker Desktop"}
+            {working === "docker" ? "Installing…" : "Install Docker Desktop for me"}
           </button>
-          <span className="muted">Windows asks for permission, and may want a restart afterwards.</span>
+          <span className="muted">Uses winget. Windows asks for permission.</span>
         </div>
-      ) : (
-        !st.dockerRunning && (
-          <div className="bot-actions">
-            <button onClick={() => dockerStart().catch((e) => setError(String(e)))}>Start Docker Desktop</button>
-            <span className="muted">Waiting for Docker to start. The first start can take a few minutes.</span>
-          </div>
-        )
       )}
+      {st.dockerInstalled && !st.dockerRunning && (
+        <div className="bot-actions">
+          <button onClick={() => dockerStart().catch((e) => setError(String(e)))}>Start Docker Desktop</button>
+          <span className="muted">Waiting for Docker to start; this screen carries on by itself. The first start can take a few minutes.</span>
+        </div>
+      )}
+      <details className="bot-howto" open={!st.dockerRunning}>
+        <summary>{st.dockerInstalled ? "Help with Docker Desktop" : "Or install Docker Desktop yourself"}</summary>
+        <ol>
+          <li>
+            Download Docker Desktop for Windows (AMD64 for most PCs, ARM64 for Snapdragon laptops) from{" "}
+            <button className="bot-link" onClick={() => openLink(DOCKER_DOWNLOAD)}>
+              docker.com
+            </button>
+            .
+          </li>
+          <li>
+            Run the installer. Keep <b>Use WSL 2 instead of Hyper-V</b> ticked.
+          </li>
+          <li>Restart Windows if the installer asks you to.</li>
+          <li>Open Docker Desktop from the Start menu and accept its terms. Signing in to a Docker account isn't needed; you can skip it.</li>
+          <li>
+            Wait until the bottom-left corner says <b>Engine running</b>. This screen notices and moves on by itself.
+          </li>
+        </ol>
+        <p className="muted">
+          If Docker says WSL needs updating, run <code>wsl --update</code> in a terminal. If it says virtualization is off, turn on virtualization
+          (Intel VT-x or AMD-V/SVM) in your PC's BIOS. Docker Desktop starts with Windows unless you turn that off in its settings (General → Start
+          Docker Desktop when you sign in).{" "}
+          <button className="bot-link" onClick={() => openLink(DOCKER_DOCS)}>
+            Docker's install guide
+          </button>
+        </p>
+      </details>
 
       <p className="bot-step-head">
         <b>2. Bot settings</b>
@@ -154,8 +192,11 @@ function SetupWizard({
             <input value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder="32 letters and digits" spellCheck={false} autoComplete="off" />
           </label>
           <p className="muted">
-            Make one at <code>steamcommunity.com/dev/apikey</code> (any domain name works, e.g. localhost). It needs a Steam account that has spent
-            $5; your main account is fine.
+            Make one at{" "}
+            <button type="button" className="bot-link" onClick={() => openLink(STEAM_API_KEY_PAGE)}>
+              steamcommunity.com/dev/apikey
+            </button>{" "}
+            (any domain name works, e.g. localhost). It needs a Steam account that has spent $5; your main account is fine.
           </p>
           <label>
             Save demos in

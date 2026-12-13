@@ -25,4 +25,9 @@ export const botStart = () => invoke<void>("bot_start");
 export const botStop = () => invoke<void>("bot_stop");
 export const dockerInstall = () => invoke<void>("docker_install");
 export const dockerStart = () => invoke<void>("docker_start");
+/** Opens one of the setup help pages (the app only opens these). */
+export const openLink = (url: string) => invoke<void>("open_link", { url });
+export const DOCKER_DOWNLOAD = "https://www.docker.com/products/docker-desktop/";
+export const DOCKER_DOCS = "https://docs.docker.com/desktop/setup/install/windows-install/";
+export const STEAM_API_KEY_PAGE = "https://steamcommunity.com/dev/apikey";
 export const onBotSetupLog = (fn: (line: string) => void): Promise<UnlistenFn> => listen<string>("bot-setup-log", (e) => fn(e.payload));

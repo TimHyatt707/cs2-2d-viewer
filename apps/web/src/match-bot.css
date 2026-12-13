@@ -53,3 +53,8 @@
 .bot-log { margin: 0; max-height: 180px; overflow: auto; padding: 8px 10px; border-radius: 9px; background: rgba(0, 0, 0, 0.45); border: 1px solid rgba(255, 255, 255, 0.08); color: #8b95a7; font-size: 11px; line-height: 1.45; white-space: pre-wrap; word-break: break-word; scrollbar-width: thin; }
 .bot-link { background: none !important; border: 0 !important; padding: 0 !important; color: #8fc4ff !important; cursor: pointer; font: inherit !important; font-size: 12px !important; text-decoration: underline; text-underline-offset: 2px; }
 .bot-login { margin: 4px 0 10px; padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(245, 165, 36, 0.3); background: rgba(245, 165, 36, 0.06); }
+.bot-howto { color: #8b95a7; font-size: 13px; }
+.bot-howto summary { cursor: pointer; color: #b9c2d0; }
+.bot-howto ol { margin: 8px 0 6px; padding-left: 20px; display: grid; gap: 4px; }
+.bot-howto b { color: #eef1f6; font-weight: 600; }
+.bot-howto code { color: #ffcf7a; }
