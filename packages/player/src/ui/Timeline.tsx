@@ -1,11 +1,10 @@
 import { useRef, type ReactNode } from "react";
 import { TEAM_CT, TEAM_T, roundEndLabel, type Replay } from "@cs2v/replay-format";
-import type { PlaybackClock } from "../clock";
+import { SPEEDS, type PlaybackClock } from "../clock";
 import type { ViewState } from "../state";
 import { fmtLive, sinceLive } from "../state";
 import { Back5, Fwd5, Next, Pause, Play, Prev, RoundEndIcon } from "./icons";
 
-const SPEEDS = [0.25, 0.5, 1, 2, 4, 8];
 
 interface Props {
   replay: Replay;

@@ -4,6 +4,9 @@
  */
 export type ClockListener = (tick: number) => void;
 
+/** Playback speeds offered by the speed buttons and ↑ ↓. The slow end is for duels, which often last under a second. */
+export const SPEEDS = [0.05, 0.1, 0.25, 0.5, 1, 2, 4, 8];
+
 export class PlaybackClock {
   tick: number;
   playing = false;

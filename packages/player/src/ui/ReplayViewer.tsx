@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 import { TEAM_CT, TEAM_T, type Replay } from "@cs2v/replay-format";
 import { getMap, prettyMapName } from "@cs2v/map-data";
-import { PlaybackClock } from "../clock";
+import { PlaybackClock, SPEEDS } from "../clock";
 import { MapRenderer } from "../renderer";
 import { fmtLive, roundClock, sinceLive, viewStateAt } from "../state";
 import { useClockTick } from "./useClock";
@@ -25,7 +25,6 @@ import "@fontsource/barlow-condensed/700.css";
 import "@fontsource-variable/inter";
 import "./viewer.css";
 
-const SPEEDS = [0.25, 0.5, 1, 2, 4, 8];
 
 export interface ReplayViewerProps {
   replay: Replay;
@@ -82,15 +81,31 @@ export function ReplayViewer({ replay, title, onClose, actions }: ReplayViewerPr
   }, [selected]);
 
   useEffect(() => {
-    if (rendererRef.current) rendererRef.current.duel = duel;
+    rendererRef.current?.showDuel(duel);
   }, [duel]);
 
+  /** Speed for watching duels: starts slow, then whatever was last used during a duel. */
+  const duelSpeed = useRef(0.1);
+  /** Speed before the first duel, restored when the duel strip is closed. */
+  const speedBeforeDuel = useRef<number | null>(null);
+
   const watchDuel = (d: Duel) => {
+    if (duel) duelSpeed.current = clock.speed;
+    else speedBeforeDuel.current = clock.speed;
     setDuelsOn(false);
     setDuel(d);
-    clock.seek(d.startTick - replay.meta.tickRate);
-    clock.setSpeed(0.5);
+    // Duels start at first sight or the first aimed shot, so half a second of lead-in is plenty.
+    clock.seek(d.startTick - replay.meta.tickRate / 2);
+    clock.setSpeed(duelSpeed.current);
     clock.play();
+    refresh();
+  };
+
+  const closeDuel = () => {
+    duelSpeed.current = clock.speed;
+    if (speedBeforeDuel.current !== null) clock.setSpeed(speedBeforeDuel.current);
+    speedBeforeDuel.current = null;
+    setDuel(null);
     refresh();
   };
 
@@ -301,7 +316,7 @@ export function ReplayViewer({ replay, title, onClose, actions }: ReplayViewerPr
               onSeek={(t) => (clock.seek(t), refresh())}
               onPrev={duel.id > 0 ? () => watchDuel(duelReport.duels[duel.id - 1]) : undefined}
               onNext={duel.id + 1 < duelReport.duels.length ? () => watchDuel(duelReport.duels[duel.id + 1]) : undefined}
-              onClose={() => setDuel(null)}
+              onClose={closeDuel}
             />
           )}
           <Timeline replay={replay} clock={clock} state={state} playing={clock.playing} speed={clock.speed} onChange={refresh}>
