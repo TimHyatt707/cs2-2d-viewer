@@ -1,5 +1,6 @@
-// Setting up the match bot on this computer from the desktop app: checks Docker, asks for the
-// Steam Web API key and a demos folder, then builds and starts the bot (bot_setup.rs).
+// Setting up the match bot on this computer from the desktop app. Two ways:
+// - inside the app (embedded_bot.rs): runs while the app is open or in the tray; nothing to install;
+// - as an always-on Docker service (bot_setup.rs): checks Docker, then builds and starts it.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   botInstall,
@@ -10,18 +11,27 @@ import {
   DOCKER_WINGET,
   dockerInstall,
   dockerStart,
+  embeddedBotRemove,
+  embeddedBotSetup,
+  embeddedBotStart,
+  embeddedBotStatus,
+  getPrefs,
   onBotSetupLog,
+  setPrefs,
+  type AppPrefs,
+  type EmbeddedBotStatus,
   openLink,
   STEAM_API_KEY_PAGE,
   type BotSetupStatus,
 } from "./demo-source/bot-setup";
 import { pickFolder } from "./demo-source/desktop";
-import type { BotSettings } from "./demo-source/bot";
+import { EMBEDDED_BOT, type BotSettings } from "./demo-source/bot";
 
-/** Shown when the app isn't connected to a bot yet: set one up here, or connect to one elsewhere. */
+/** Shown when the app isn't connected to a bot yet: run one in the app, set up a Docker one, or connect to one elsewhere. */
 export function LocalBotSetup({ onConnect, remoteForm }: { onConnect: (s: BotSettings) => void; remoteForm: ReactNode }) {
   const [st, setSt] = useState<BotSetupStatus | null>(null);
-  const [mode, setMode] = useState<"choose" | "setup" | "remote">("choose");
+  const [emb, setEmb] = useState<EmbeddedBotStatus | null>(null);
+  const [mode, setMode] = useState<"choose" | "embedded" | "docker" | "remote">("choose");
   const [error, setError] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
@@ -36,26 +46,37 @@ export function LocalBotSetup({ onConnect, remoteForm }: { onConnect: (s: BotSet
   }, []);
   useEffect(() => {
     refresh();
+    embeddedBotStatus().then(setEmb, () => setEmb(null));
   }, [refresh]);
 
+  const back = (
+    <button className="bot-link" onClick={() => setMode("choose")}>
+      ← Back
+    </button>
+  );
   if (mode === "remote")
     return (
       <>
         {remoteForm}
-        <button className="bot-link" onClick={() => setMode("choose")}>
-          ← Back
-        </button>
+        {back}
       </>
     );
-  if (mode === "setup" && st) return <SetupWizard st={st} refresh={refresh} onConnect={onConnect} onBack={() => setMode("choose")} />;
+  if (mode === "embedded" && emb) return <EmbeddedWizard emb={emb} onDone={() => onConnect(EMBEDDED_BOT)} onBack={() => setMode("choose")} />;
+  if (mode === "docker" && st) return <SetupWizard st={st} refresh={refresh} onConnect={onConnect} onBack={() => setMode("choose")} />;
 
   return (
     <div className="bot-form">
-      <p className="muted">The match bot downloads your new CS2 matches by itself. Set it up on this PC, or connect to one running on another computer.</p>
+      <p className="muted">The match bot downloads your new CS2 matches by itself. Choose where it runs:</p>
       {error && <p className="bot-problem">{error}</p>}
+      {emb?.configured && (
+        <div className="bot-found">
+          <span>The bot inside this app is set up.</span>
+          <button onClick={() => onConnect(EMBEDDED_BOT)}>Use it</button>
+        </div>
+      )}
       {st?.installed && st.token && st.address && (
         <div className="bot-found">
-          <span>This app already set up a match bot on this PC.</span>
+          <span>This app set up a Docker match bot on this PC.</span>
           <button onClick={() => onConnect({ url: st.address!, token: st.token! })}>Connect</button>
         </div>
       )}
@@ -67,15 +88,241 @@ export function LocalBotSetup({ onConnect, remoteForm }: { onConnect: (s: BotSet
           <button onClick={() => onConnect({ url: st.otherAddress!, token: st.otherToken! })}>Connect to it</button>
         </div>
       )}
-      <div className="bot-actions">
-        <button disabled={!st} onClick={() => setMode("setup")}>
-          {st?.installed ? "Set up again / change settings" : "Set up the bot on this PC"}
+      <div className="bot-choices">
+        <button className="bot-choice" disabled={!emb?.available} onClick={() => setMode("embedded")}>
+          <b>Inside this app</b>
+          <span>Nothing else to install. Runs while the app is open, or in the system tray if you turn that on.</span>
+          {emb && !emb.available && <span className="bot-problem">This build of the app doesn't include the bot.</span>}
         </button>
-        <button className="ghost" onClick={() => setMode("remote")}>
-          Connect to another computer
+        <button className="bot-choice" disabled={!st} onClick={() => setMode("docker")}>
+          <b>Docker service, always on</b>
+          <span>Runs on its own in Docker Desktop, even with the app closed.{st?.installed ? " Change its settings or update it." : ""}</span>
+        </button>
+        <button className="bot-choice" onClick={() => setMode("remote")}>
+          <b>On another computer</b>
+          <span>Connect to a bot running on a server or another PC, with its address and token.</span>
         </button>
       </div>
     </div>
+  );
+}
+
+/** Setting up (or changing) the bot that runs inside the app. */
+function EmbeddedWizard({ emb, onDone, onBack }: { emb: EmbeddedBotStatus; onDone: () => void; onBack?: () => void }) {
+  const [apiKey, setApiKey] = useState("");
+  const [folder, setFolder] = useState("");
+  const [working, setWorking] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const editing = emb.configured;
+  return (
+    <form
+      className="bot-form"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setWorking(true);
+        setError(null);
+        try {
+          await embeddedBotSetup(apiKey.trim() || null, folder.trim() || null);
+          onDone();
+        } catch (err) {
+          setError(String(err));
+        } finally {
+          setWorking(false);
+        }
+      }}
+    >
+      {!editing && (
+        <p className="muted">
+          The bot runs inside this app: while it's open, or in the system tray. After this, log in the bot account (a separate free Steam account, not
+          your main one) and follow your player.
+        </p>
+      )}
+      <ApiKeyField value={apiKey} onChange={setApiKey} keep={emb.hasApiKey} />
+      <FolderField value={folder} onChange={setFolder} placeholder={emb.demosFolder ?? emb.defaultDemosFolder} />
+      {error && <p className="bot-problem">{error}</p>}
+      <div className="bot-actions">
+        <button type="submit" disabled={working || (!emb.hasApiKey && !apiKey.trim())}>
+          {working ? "Starting…" : editing ? "Save and restart the bot" : "Start the bot"}
+        </button>
+        {onBack && (
+          <button type="button" className="ghost" disabled={working} onClick={onBack}>
+            Back
+          </button>
+        )}
+      </div>
+    </form>
+  );
+}
+
+/** Settings for the bot inside the app: its key and folder, running in the tray, removing it. */
+export function EmbeddedSettings({ onRemoved, onDone }: { onRemoved: () => void; onDone: () => void }) {
+  const [emb, setEmb] = useState<EmbeddedBotStatus | null>(null);
+  const [confirm, setConfirm] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    embeddedBotStatus().then(setEmb, (e) => setError(String(e)));
+  }, []);
+  return (
+    <>
+      {emb && <EmbeddedWizard emb={emb} onDone={onDone} />}
+      <BackgroundPrefs />
+      <div className="bot-form bot-remove">
+        <p className="muted">
+          <b>Remove the bot from the app</b>, for example to use a bot on a server instead (two bots logged in to the same Steam account keep logging
+          each other out). Deletes its saved Steam login, its settings and its list of found matches. The demos it saved stay in their folder.
+        </p>
+        {error && <p className="bot-problem">{error}</p>}
+        <div className="bot-actions">
+          {confirm ? (
+            <>
+              <button
+                className="danger"
+                onClick={async () => {
+                  try {
+                    await embeddedBotRemove();
+                    onRemoved();
+                  } catch (e) {
+                    setError(String(e));
+                  }
+                }}
+              >
+                Yes, remove it
+              </button>
+              <button className="ghost" onClick={() => setConfirm(false)}>
+                Keep it
+              </button>
+            </>
+          ) : (
+            <button className="ghost" onClick={() => setConfirm(true)}>
+              Remove the bot
+            </button>
+          )}
+        </div>
+      </div>
+    </>
+  );
+}
+
+/** Keep running in the tray when the window closes; start with Windows. */
+export function BackgroundPrefs() {
+  const [prefs, setP] = useState<AppPrefs | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    getPrefs().then(setP, () => setP(null));
+  }, []);
+  if (!prefs) return null;
+  const change = async (next: AppPrefs) => {
+    setError(null);
+    try {
+      setP(await setPrefs(next));
+    } catch (e) {
+      setError(String(e));
+    }
+  };
+  return (
+    <div className="bot-form bot-prefs">
+      <label className="bot-check">
+        <input type="checkbox" checked={prefs.keepInTray} onChange={(e) => change({ keepInTray: e.target.checked, startWithWindows: e.target.checked && prefs.startWithWindows })} />
+        Keep running in the system tray when I close the window, so the bot keeps downloading
+      </label>
+      <label className="bot-check">
+        <input type="checkbox" checked={prefs.startWithWindows} onChange={(e) => change({ keepInTray: prefs.keepInTray || e.target.checked, startWithWindows: e.target.checked })} />
+        Start with Windows, in the tray
+      </label>
+      {error && <p className="bot-problem">{error}</p>}
+    </div>
+  );
+}
+
+/** The bot inside the app isn't running: why, and a button to start it. */
+export function EmbeddedStopped({ onStarted }: { onStarted: () => void }) {
+  const [emb, setEmb] = useState<EmbeddedBotStatus | null>(null);
+  const [working, setWorking] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    const check = () =>
+      embeddedBotStatus().then(
+        (s) => {
+          if (!alive) return;
+          setEmb(s);
+          if (s.running) onStarted();
+        },
+        (e) => alive && setError(String(e)),
+      );
+    check();
+    const t = setInterval(check, 2000);
+    return () => {
+      alive = false;
+      clearInterval(t);
+    };
+  }, [onStarted]);
+  if (!emb) return null;
+  if (!emb.configured) return <p className="bot-problem">The bot inside the app isn't set up anymore. Open Settings to set it up again.</p>;
+  return (
+    <div className="bot-form">
+      <div className="bot-found">
+        <span>{emb.exit ?? (emb.log.length ? "The bot isn't running." : "Starting the bot…")}</span>
+        <button
+          disabled={working}
+          onClick={async () => {
+            setWorking(true);
+            setError(null);
+            try {
+              await embeddedBotStart();
+              onStarted();
+            } catch (e) {
+              setError(String(e));
+            } finally {
+              setWorking(false);
+            }
+          }}
+        >
+          {working ? "Starting…" : "Start bot"}
+        </button>
+      </div>
+      {error && <p className="bot-problem">{error}</p>}
+      {emb.log.length > 0 && <SetupLog lines={emb.log.slice(-8)} />}
+    </div>
+  );
+}
+
+function ApiKeyField({ value, onChange, keep }: { value: string; onChange: (v: string) => void; keep: boolean }) {
+  return (
+    <>
+      <label>
+        Steam Web API key{keep ? " (leave empty to keep the current one)" : ""}
+        <input value={value} onChange={(e) => onChange(e.target.value)} placeholder="32 letters and digits" spellCheck={false} autoComplete="off" />
+      </label>
+      <p className="muted">
+        Make one at{" "}
+        <button type="button" className="bot-link" onClick={() => openLink(STEAM_API_KEY_PAGE)}>
+          steamcommunity.com/dev/apikey
+        </button>{" "}
+        (any domain name works, e.g. localhost). It needs a Steam account that has spent $5; your main account is fine.
+      </p>
+    </>
+  );
+}
+
+function FolderField({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder: string }) {
+  return (
+    <label>
+      Save demos in
+      <div className="bot-inline">
+        <input value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} spellCheck={false} />
+        <button
+          type="button"
+          className="ghost"
+          onClick={async () => {
+            const p = await pickFolder();
+            if (p) onChange(p);
+          }}
+        >
+          Browse
+        </button>
+      </div>
+    </label>
   );
 }
 
@@ -192,33 +439,8 @@ function SetupWizard({
         </p>
       ) : (
         <>
-          <label>
-            Steam Web API key{st.installed ? " (leave empty to keep the current one)" : ""}
-            <input value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder="32 letters and digits" spellCheck={false} autoComplete="off" />
-          </label>
-          <p className="muted">
-            Make one at{" "}
-            <button type="button" className="bot-link" onClick={() => openLink(STEAM_API_KEY_PAGE)}>
-              steamcommunity.com/dev/apikey
-            </button>{" "}
-            (any domain name works, e.g. localhost). It needs a Steam account that has spent $5; your main account is fine.
-          </p>
-          <label>
-            Save demos in
-            <div className="bot-inline">
-              <input value={folder} onChange={(e) => setFolder(e.target.value)} placeholder={st.installed ? "(keep current folder)" : st.defaultDemosFolder} spellCheck={false} />
-              <button
-                type="button"
-                className="ghost"
-                onClick={async () => {
-                  const p = await pickFolder();
-                  if (p) setFolder(p);
-                }}
-              >
-                Browse
-              </button>
-            </div>
-          </label>
+          <ApiKeyField value={apiKey} onChange={setApiKey} keep={st.installed} />
+          <FolderField value={folder} onChange={setFolder} placeholder={st.installed ? "(keep current folder)" : st.defaultDemosFolder} />
         </>
       )}
       {error && <p className="bot-problem">{error}</p>}

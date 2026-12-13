@@ -1,11 +1,17 @@
 // Talks to the match bot (match-bot/), a separate program that follows your CS2 match history and
-// downloads new demos. It runs in Docker on this computer or a server; the app connects to its API
-// with the address and token the bot's installer prints.
+// downloads new demos. The Windows app can run it itself; otherwise it runs in Docker on this
+// computer or a server, and the app connects to its API with the address and token its installer
+// prints.
 
 export interface BotSettings {
   url: string;
   token: string;
+  /** The bot the Windows app runs itself: its address and token come from the app each time. */
+  embedded?: boolean;
 }
+
+/** What's saved for the app's built-in bot. */
+export const EMBEDDED_BOT: BotSettings = { url: "", token: "", embedded: true };
 
 export type BotMatchStatus = "pending" | "downloaded" | "no-demo" | "expired" | "failed";
 
@@ -60,7 +66,8 @@ export const DEFAULT_BOT_URL = "http://127.0.0.1:8730";
 export function loadBotSettings(): BotSettings | null {
   try {
     const v = JSON.parse(localStorage.getItem(KEY) ?? "null");
-    return v && typeof v.url === "string" && typeof v.token === "string" ? v : null;
+    if (v?.embedded === true) return EMBEDDED_BOT;
+    return v && typeof v.url === "string" && typeof v.token === "string" ? { url: v.url, token: v.token } : null;
   } catch {
     return null;
   }

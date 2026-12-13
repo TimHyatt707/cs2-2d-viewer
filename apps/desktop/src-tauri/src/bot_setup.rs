@@ -396,7 +396,7 @@ fn address_of(env: &[String]) -> String {
     format!("http://127.0.0.1:{}", env_get(env, "STATUS_PORT").unwrap_or_else(|| "8730".into()))
 }
 
-fn new_token() -> Result<String, String> {
+pub(crate) fn new_token() -> Result<String, String> {
     let mut buf = [0u8; 24];
     getrandom::fill(&mut buf).map_err(|e| format!("Couldn't make a bot token: {e}"))?;
     Ok(buf.iter().map(|b| format!("{b:02x}")).collect())

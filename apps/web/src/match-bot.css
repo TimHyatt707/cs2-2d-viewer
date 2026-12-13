@@ -64,3 +64,12 @@
 .bot-cmd button { background: rgba(255, 255, 255, 0.1); color: #eef1f6; border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 7px; padding: 4px 12px; cursor: pointer; font: inherit; font-size: 12px; }
 .bot-remove { margin-top: 14px; padding-top: 12px; border-top: 1px solid rgba(255, 255, 255, 0.08); }
 .bot-form button.danger { background: #ff4d5e; color: #fff; }
+.bot-choices { display: grid; gap: 8px; }
+.bot-form button.bot-choice { display: grid; gap: 3px; text-align: left; padding: 10px 12px; background: rgba(255, 255, 255, 0.04); color: #eef1f6; border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 10px; }
+.bot-form button.bot-choice:hover:not(:disabled) { border-color: rgba(255, 207, 122, 0.6); background: rgba(255, 207, 122, 0.06); }
+.bot-form button.bot-choice:disabled { opacity: 0.55; cursor: default; }
+.bot-choice b { font-weight: 600; }
+.bot-choice span { color: #8b95a7; font-size: 12px; font-weight: 400; }
+.bot-prefs { margin-top: 14px; padding-top: 12px; border-top: 1px solid rgba(255, 255, 255, 0.08); }
+.bot-check { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; color: #b9c2d0; cursor: pointer; }
+.bot-check input { margin-top: 2px; }

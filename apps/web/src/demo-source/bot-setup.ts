@@ -34,3 +34,37 @@ export const DOCKER_DOWNLOAD = "https://www.docker.com/products/docker-desktop/"
 export const DOCKER_DOCS = "https://docs.docker.com/desktop/setup/install/windows-install/";
 export const STEAM_API_KEY_PAGE = "https://steamcommunity.com/dev/apikey";
 export const onBotSetupLog = (fn: (line: string) => void): Promise<UnlistenFn> => listen<string>("bot-setup-log", (e) => fn(e.payload));
+
+// --- the bot the app runs itself (no Docker) ---
+
+export interface EmbeddedBotStatus {
+  /** This build carries the bot. */
+  available: boolean;
+  configured: boolean;
+  running: boolean;
+  url: string | null;
+  token: string | null;
+  demosFolder: string | null;
+  hasApiKey: boolean;
+  defaultDemosFolder: string;
+  /** Why it stopped, when it stopped by itself. */
+  exit: string | null;
+  log: string[];
+}
+export const embeddedBotStatus = () => invoke<EmbeddedBotStatus>("embedded_bot_status");
+/** Saves settings (empty ones keep their values) and (re)starts the bot. */
+export const embeddedBotSetup = (apiKey: string | null, demosFolder: string | null) => invoke<void>("embedded_bot_setup", { apiKey, demosFolder });
+export const embeddedBotStart = () => invoke<void>("embedded_bot_start");
+export const embeddedBotStop = () => invoke<void>("embedded_bot_stop");
+/** Stops it and deletes its settings, Steam login and match list; keeps demos. */
+export const embeddedBotRemove = () => invoke<void>("embedded_bot_remove");
+export const onEmbeddedBotLog = (fn: (line: string) => void): Promise<UnlistenFn> => listen<string>("embedded-bot-log", (e) => fn(e.payload));
+
+// --- running in the tray ---
+
+export interface AppPrefs {
+  keepInTray: boolean;
+  startWithWindows: boolean;
+}
+export const getPrefs = () => invoke<AppPrefs>("get_prefs");
+export const setPrefs = (prefs: AppPrefs) => invoke<AppPrefs>("set_prefs", { prefs });

@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { isDesktop } from "./demo-source/desktop";
-import { botInstall, botSetupStatus, botStart, dockerStart, type BotSetupStatus } from "./demo-source/bot-setup";
-import { LocalBotSetup, RemoveLocalBot, SetupLog, useSetupLog } from "./BotSetup";
+import { botInstall, botSetupStatus, botStart, dockerStart, embeddedBotStatus, type BotSetupStatus, type EmbeddedBotStatus } from "./demo-source/bot-setup";
+import { EmbeddedSettings, EmbeddedStopped, LocalBotSetup, RemoveLocalBot, SetupLog, useSetupLog } from "./BotSetup";
 import { prettyMapName } from "@cs2v/map-data";
 import {
   botBackfill,
@@ -38,8 +38,25 @@ const TAGS: Record<BotMatch["status"], { text: string; cls: string }> = {
 
 /** The "Match bot" panel: matches the bot has found, and following players / backfilling. */
 export function MatchBot({ onOpen, busy, onError }: { onOpen: (f: File) => void; busy: boolean; onError: (message: string) => void }) {
-  const [settings, setSettings] = useState<BotSettings | null>(loadBotSettings);
+  // What's saved: a bot's address and token, or "the bot inside the app".
+  const [saved, setSaved] = useState<BotSettings | null>(loadBotSettings);
   const [editing, setEditing] = useState(false);
+  // The bot inside the app gets a new address each time it starts; ask the app for it.
+  const [emb, setEmb] = useState<EmbeddedBotStatus | null>(null);
+  const checkEmbedded = useCallback(() => {
+    if (saved?.embedded) embeddedBotStatus().then(setEmb, () => setEmb(null));
+  }, [saved]);
+  useEffect(() => {
+    if (!saved?.embedded) return setEmb(null);
+    checkEmbedded();
+    const t = setInterval(checkEmbedded, 5000);
+    return () => clearInterval(t);
+  }, [saved, checkEmbedded]);
+  // Where to reach the bot now (null while the bot inside the app isn't running).
+  const settings = useMemo<BotSettings | null>(
+    () => (saved?.embedded ? (emb?.running && emb.url && emb.token ? { url: emb.url, token: emb.token, embedded: true } : null) : saved),
+    [saved, emb?.running, emb?.url, emb?.token],
+  );
   const [status, setStatus] = useState<BotStatus | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -71,20 +88,20 @@ export function MatchBot({ onOpen, busy, onError }: { onOpen: (f: File) => void;
 
   const connect = (s: BotSettings) => {
     saveBotSettings(s);
-    setSettings(s);
+    setSaved(s);
     setStatus(null);
     setProblem(null);
     setEditing(false);
   };
   const connectForm = (
     <ConnectForm
-      initial={settings}
+      initial={saved?.embedded ? null : saved}
       onSave={connect}
       onDisconnect={
-        settings
+        saved
           ? () => {
               saveBotSettings(null);
-              setSettings(null);
+              setSaved(null);
               setStatus(null);
               setEditing(false);
             }
@@ -93,7 +110,14 @@ export function MatchBot({ onOpen, busy, onError }: { onOpen: (f: File) => void;
     />
   );
 
-  if (!settings && DESKTOP && !editing) {
+  const forget = () => {
+    saveBotSettings(null);
+    setSaved(null);
+    setStatus(null);
+    setEditing(false);
+  };
+
+  if (!saved && DESKTOP && !editing) {
     return (
       <section className="panel bot">
         <div className="panel-head">
@@ -104,24 +128,47 @@ export function MatchBot({ onOpen, busy, onError }: { onOpen: (f: File) => void;
     );
   }
 
-  if (!settings || editing) {
+  if (!saved || editing) {
     return (
       <section className="panel bot">
         <div className="panel-head">
           <b>Match bot</b>
-          {settings && <button onClick={() => setEditing(false)}>Cancel</button>}
+          {saved && <button onClick={() => setEditing(false)}>Cancel</button>}
         </div>
-        {connectForm}
-        {DESKTOP && settings && (
-          <RemoveLocalBot
-            onRemoved={() => {
-              saveBotSettings(null);
-              setSettings(null);
-              setStatus(null);
-              setEditing(false);
-            }}
-          />
+        {saved?.embedded ? (
+          <>
+            <EmbeddedSettings
+              onRemoved={forget}
+              onDone={() => {
+                setEditing(false);
+                setStatus(null);
+                checkEmbedded();
+              }}
+            />
+          </>
+        ) : (
+          <>
+            {connectForm}
+            {DESKTOP && saved && <RemoveLocalBot onRemoved={forget} />}
+          </>
         )}
+      </section>
+    );
+  }
+
+  if (!settings) {
+    // The bot inside the app isn't running (yet).
+    return (
+      <section className="panel bot">
+        <div className="panel-head">
+          <b>
+            Match bot <span className="bot-state wait">Stopped</span>
+          </b>
+          <span>
+            <button onClick={() => setEditing(true)}>Settings</button>
+          </span>
+        </div>
+        <EmbeddedStopped onStarted={checkEmbedded} />
       </section>
     );
   }
@@ -182,7 +229,7 @@ export function MatchBot({ onOpen, busy, onError }: { onOpen: (f: File) => void;
           {problem} <button onClick={refresh}>Retry</button>
         </p>
       )}
-      {DESKTOP && <LocalBotControls settings={settings} reachable={!problem} onChanged={refresh} />}
+      {DESKTOP && !settings.embedded && <LocalBotControls settings={settings} reachable={!problem} onChanged={refresh} />}
       {status && !problem && (status.tokenIssue || relogin || (status.login && status.login.step !== "idle")) ? (
         <BotLoginForm
           settings={settings}
