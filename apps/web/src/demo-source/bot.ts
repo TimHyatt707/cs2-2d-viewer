@@ -30,12 +30,24 @@ export interface BotPlayer {
   error: string | null;
 }
 
+/** Where a bot-account login started from the app stands. */
+export type BotLogin =
+  | { step: "idle" }
+  | { step: "working" }
+  | { step: "code"; emailDomain: string | null; wrong: boolean }
+  | { step: "error"; message: string };
+
 export interface BotStatus {
   version: number;
   /** Logged in to Steam. */
   connected: boolean;
   /** Someone is playing a game on the bot account (the bot waits for them). */
   accountInUse: boolean;
+  /** The bot account's SteamID64 while logged in (bot version 2+). */
+  account?: string | null;
+  /** Why the bot can't log in with its saved login, so it needs a password login (bot version 2+). */
+  tokenIssue?: string | null;
+  login?: BotLogin;
   lastPoll: number | null;
   pollMinutes: number;
   players: BotPlayer[];
@@ -105,6 +117,10 @@ export const botCheckNow = (s: BotSettings) => call<unknown>(s, "POST", "/api/ch
 export const botFollow = (s: BotSettings, p: { steamId: string; authCode: string; shareCode: string }) =>
   call<{ steamId: string }>(s, "POST", "/api/players", p);
 export const botUnfollow = (s: BotSettings, steamId: string) => call<unknown>(s, "DELETE", `/api/players/${steamId}`);
+export const botLogin = (s: BotSettings, accountName: string, password: string) =>
+  call<{ login: BotLogin; account: string | null }>(s, "POST", "/api/login", { accountName, password });
+export const botLoginCode = (s: BotSettings, code: string) => call<{ login: BotLogin; account: string | null }>(s, "POST", "/api/login/code", { code });
+export const botLoginCancel = (s: BotSettings) => call<{ login: BotLogin }>(s, "POST", "/api/login/cancel");
 export const botBackfill = (s: BotSettings, shareCode: string) => call<{ steamId: string }>(s, "POST", "/api/backfill", { shareCode });
 
 /**

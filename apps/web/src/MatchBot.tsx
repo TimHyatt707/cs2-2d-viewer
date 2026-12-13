@@ -1,16 +1,23 @@
 import { useCallback, useEffect, useState } from "react";
+import { isDesktop } from "./demo-source/desktop";
+import { botInstall, botSetupStatus, botStart, dockerStart, type BotSetupStatus } from "./demo-source/bot-setup";
+import { LocalBotSetup, SetupLog, useSetupLog } from "./BotSetup";
 import { prettyMapName } from "@cs2v/map-data";
 import {
   botBackfill,
   botCheckNow,
   botDownload,
   botFollow,
+  botLogin,
+  botLoginCode,
+  botLoginCancel,
   botStatus,
   botUnfollow,
   DEFAULT_BOT_URL,
   loadBotSettings,
   normalizeBotUrl,
   saveBotSettings,
+  type BotLogin,
   type BotMatch,
   type BotSettings,
   type BotStatus,
@@ -18,6 +25,7 @@ import {
 import "./match-bot.css";
 
 const REFRESH_MS = 15_000;
+const DESKTOP = isDesktop();
 const PAGE = 10;
 
 const TAGS: Record<BotMatch["status"], { text: string; cls: string }> = {
@@ -37,6 +45,7 @@ export function MatchBot({ onOpen, busy, onError }: { onOpen: (f: File) => void;
   const [note, setNote] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
   const [downloading, setDownloading] = useState<{ id: string; pct: number } | null>(null);
+  const [relogin, setRelogin] = useState(false);
 
   const refresh = useCallback(async () => {
     if (!settings) return;
@@ -60,6 +69,41 @@ export function MatchBot({ onOpen, busy, onError }: { onOpen: (f: File) => void;
     };
   }, [refresh]);
 
+  const connect = (s: BotSettings) => {
+    saveBotSettings(s);
+    setSettings(s);
+    setStatus(null);
+    setProblem(null);
+    setEditing(false);
+  };
+  const connectForm = (
+    <ConnectForm
+      initial={settings}
+      onSave={connect}
+      onDisconnect={
+        settings
+          ? () => {
+              saveBotSettings(null);
+              setSettings(null);
+              setStatus(null);
+              setEditing(false);
+            }
+          : undefined
+      }
+    />
+  );
+
+  if (!settings && DESKTOP && !editing) {
+    return (
+      <section className="panel bot">
+        <div className="panel-head">
+          <b>Match bot</b>
+        </div>
+        <LocalBotSetup onConnect={connect} remoteForm={connectForm} />
+      </section>
+    );
+  }
+
   if (!settings || editing) {
     return (
       <section className="panel bot">
@@ -67,26 +111,7 @@ export function MatchBot({ onOpen, busy, onError }: { onOpen: (f: File) => void;
           <b>Match bot</b>
           {settings && <button onClick={() => setEditing(false)}>Cancel</button>}
         </div>
-        <ConnectForm
-          initial={settings}
-          onSave={(s) => {
-            saveBotSettings(s);
-            setSettings(s);
-            setStatus(null);
-            setProblem(null);
-            setEditing(false);
-          }}
-          onDisconnect={
-            settings
-              ? () => {
-                  saveBotSettings(null);
-                  setSettings(null);
-                  setStatus(null);
-                  setEditing(false);
-                }
-              : undefined
-          }
-        />
+        {connectForm}
       </section>
     );
   }
@@ -147,8 +172,23 @@ export function MatchBot({ onOpen, busy, onError }: { onOpen: (f: File) => void;
           {problem} <button onClick={refresh}>Retry</button>
         </p>
       )}
-      {status && !status.connected && !status.accountInUse && !problem && (
-        <p className="muted">The bot can't fetch new demo links until it's logged in to Steam again. Its log says why.</p>
+      {DESKTOP && <LocalBotControls settings={settings} reachable={!problem} onChanged={refresh} />}
+      {status && !problem && (status.tokenIssue || relogin || (status.login && status.login.step !== "idle")) ? (
+        <BotLoginForm
+          settings={settings}
+          initial={status.login ?? { step: "idle" }}
+          reason={status.tokenIssue ?? null}
+          onDone={() => {
+            setRelogin(false);
+            refresh();
+          }}
+          onCancel={status.tokenIssue ? undefined : () => setRelogin(false)}
+        />
+      ) : (
+        status &&
+        !status.connected &&
+        !status.accountInUse &&
+        !problem && <p className="muted">The bot isn't connected to Steam right now. It keeps retrying on its own.</p>
       )}
 
       {status &&
@@ -192,6 +232,16 @@ export function MatchBot({ onOpen, busy, onError }: { onOpen: (f: File) => void;
         <p className="bot-meta">
           Following {status.players.length} player{status.players.length === 1 ? "" : "s"} · checks every {status.pollMinutes} min
           {status.lastPoll ? ` · last check ${ago(status.lastPoll)}` : ""}
+          {status.account && (
+            <>
+              {" · "}bot account <code>{status.account}</code>{" "}
+              {status.version >= 2 && !relogin && (
+                <button className="bot-link" onClick={() => setRelogin(true)}>
+                  log in as another account
+                </button>
+              )}
+            </>
+          )}
         </p>
       )}
       {note && <p className={note.startsWith("⚠") ? "bot-problem" : "bot-note"}>{note.replace(/^⚠ /, "")}</p>}
@@ -378,4 +428,187 @@ function ago(ms: number): string {
   if (m < 1) return "just now";
   if (m < 60) return `${Math.round(m)} min ago`;
   return `${Math.round(m / 60)} h ago`;
+}
+
+/** Logs the bot's Steam account in: name and password, then the Steam Guard code. */
+function BotLoginForm({
+  settings,
+  initial,
+  reason,
+  onDone,
+  onCancel,
+}: {
+  settings: BotSettings;
+  initial: BotLogin;
+  reason: string | null;
+  onDone: () => void;
+  onCancel?: () => void;
+}) {
+  const [login, setLogin] = useState<BotLogin>(initial);
+  const [name, setName] = useState("");
+  const [password, setPassword] = useState("");
+  const [code, setCode] = useState("");
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState<string | null>(initial.step === "error" ? initial.message : null);
+
+  const send = async (fn: () => Promise<{ login: BotLogin }>) => {
+    setSending(true);
+    setError(null);
+    try {
+      const r = await fn();
+      setLogin(r.login);
+      if (r.login.step === "error") setError(r.login.message);
+      if (r.login.step === "idle") onDone();
+      if (r.login.step === "working") setError("Steam is taking a while to answer. Check again in a moment.");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setSending(false);
+      setPassword("");
+    }
+  };
+
+  if (login.step === "code") {
+    return (
+      <form
+        className="bot-form bot-login"
+        onSubmit={(e) => {
+          e.preventDefault();
+          send(() => botLoginCode(settings, code)).then(() => setCode(""));
+        }}
+      >
+        <p className="muted">
+          {login.wrong ? "That code didn't work. " : ""}
+          {login.emailDomain
+            ? `Steam emailed a Steam Guard code to the bot account's address at ${login.emailDomain}.`
+            : "Enter the code from the Steam mobile app's authenticator for the bot account."}
+        </p>
+        <div className="bot-inline">
+          <input value={code} onChange={(e) => setCode(e.target.value)} placeholder="Steam Guard code" spellCheck={false} autoComplete="one-time-code" autoFocus />
+          <button type="submit" disabled={sending || code.trim().length < 5}>
+            {sending ? "Logging in…" : "Log in"}
+          </button>
+          <button
+            type="button"
+            className="ghost"
+            disabled={sending}
+            onClick={async () => {
+              await botLoginCancel(settings).catch(() => undefined);
+              setLogin({ step: "idle" });
+              onCancel?.();
+              onDone();
+            }}
+          >
+            Cancel
+          </button>
+        </div>
+        {error && <p className="bot-problem">{error}</p>}
+      </form>
+    );
+  }
+
+  return (
+    <form
+      className="bot-form bot-login"
+      onSubmit={(e) => {
+        e.preventDefault();
+        send(() => botLogin(settings, name, password));
+      }}
+    >
+      <p className="muted">
+        {reason ? `${reason} ` : ""}Log in with the Steam account the bot should use; an alt or a new free account is best. The password only goes to
+        Steam; the bot keeps a login token instead.
+      </p>
+      <label>
+        Account name
+        <input value={name} onChange={(e) => setName(e.target.value)} spellCheck={false} autoComplete="off" />
+      </label>
+      <label>
+        Password
+        <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="off" />
+      </label>
+      {error && <p className="bot-problem">{error}</p>}
+      <div className="bot-actions">
+        <button type="submit" disabled={sending || !name.trim() || !password}>
+          {sending ? "Logging in…" : "Log in"}
+        </button>
+        {onCancel && (
+          <button type="button" className="ghost" onClick={onCancel}>
+            Cancel
+          </button>
+        )}
+      </div>
+    </form>
+  );
+}
+
+/**
+ * For a bot this app set up on this PC: starts it (or Docker) when it can't be reached, and
+ * offers to update it when the app carries a newer version.
+ */
+function LocalBotControls({ settings, reachable, onChanged }: { settings: BotSettings; reachable: boolean; onChanged: () => void }) {
+  const [local, setLocal] = useState<BotSetupStatus | null>(null);
+  const [working, setWorking] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const log = useSetupLog();
+
+  useEffect(() => {
+    botSetupStatus().then(setLocal, () => setLocal(null));
+  }, [reachable]);
+
+  const mine = local?.installed && local.address === settings.url && local.token === settings.token;
+  if (!local || !mine) return null;
+
+  const run = async (fn: () => Promise<void>) => {
+    setWorking(true);
+    setError(null);
+    log.clear();
+    try {
+      await fn();
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setWorking(false);
+      setLocal(await botSetupStatus().catch(() => null));
+      setTimeout(onChanged, 3000);
+    }
+  };
+
+  let body = null;
+  if (!local.dockerRunning) {
+    body = (
+      <>
+        <span>Docker Desktop isn't running, so the bot is stopped.</span>
+        <button disabled={working} onClick={() => dockerStart().catch((e) => setError(String(e)))}>
+          Start Docker Desktop
+        </button>
+      </>
+    );
+  } else if (!reachable && local.container !== "running") {
+    body = (
+      <>
+        <span>The bot is stopped.</span>
+        <button disabled={working} onClick={() => run(botStart)}>
+          {working ? "Starting…" : "Start bot"}
+        </button>
+      </>
+    );
+  } else if (!local.upToDate) {
+    body = (
+      <>
+        <span>This app has a newer version of the bot.</span>
+        <button disabled={working} onClick={() => run(() => botInstall(null, null))}>
+          {working ? "Updating…" : "Update bot"}
+        </button>
+      </>
+    );
+  }
+  if (!body && !log.lines.length && !error) return null;
+  return (
+    <div className="bot-form">
+      {body && <div className="bot-found">{body}</div>}
+      {error && <p className="bot-problem">{error}</p>}
+      {working && <SetupLog lines={log.lines} />}
+    </div>
+  );
 }

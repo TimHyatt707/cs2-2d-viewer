@@ -42,3 +42,14 @@
 .bot-players code { color: #ffcf7a; font-size: 12px; }
 .bot-grow { flex: 1; }
 .bot-player-error { flex-basis: 100%; margin: 0; color: #ff9aa3; font-size: 12px; }
+
+.bot-found { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 12px; border-radius: 10px; background: rgba(77, 163, 255, 0.08); border: 1px solid rgba(77, 163, 255, 0.25); font-size: 13px; }
+.bot-found code, .bot-form code, .bot-meta code { color: #ffcf7a; font-size: 12px; }
+.bot-found button { background: #fff; color: #0a0c10; border: 0; border-radius: 8px; padding: 6px 14px; cursor: pointer; font: inherit; font-size: 13px; font-weight: 650; white-space: nowrap; }
+.bot-found button:disabled { opacity: 0.5; cursor: default; }
+.bot-step-head { display: flex; justify-content: space-between; align-items: center; margin: 6px 0 0; font-size: 13px; }
+.bot-ok { color: #5be49b; font-size: 12px; font-weight: 600; }
+.bot-actions .muted { align-self: center; font-size: 12px; }
+.bot-log { margin: 0; max-height: 180px; overflow: auto; padding: 8px 10px; border-radius: 9px; background: rgba(0, 0, 0, 0.45); border: 1px solid rgba(255, 255, 255, 0.08); color: #8b95a7; font-size: 11px; line-height: 1.45; white-space: pre-wrap; word-break: break-word; scrollbar-width: thin; }
+.bot-link { background: none !important; border: 0 !important; padding: 0 !important; color: #8fc4ff !important; cursor: pointer; font: inherit !important; font-size: 12px !important; text-decoration: underline; text-underline-offset: 2px; }
+.bot-login { margin: 4px 0 10px; padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(245, 165, 36, 0.3); background: rgba(245, 165, 36, 0.06); }

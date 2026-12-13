@@ -51,7 +51,8 @@ inside the app (`apps/web/src/demo-source/desktop.ts`, `DesktopDemos.tsx`). Fold
 follow your CS2 match history (the same way Leetify and similar sites do) and saves every new
 Premier and competitive demo as a `.dem` in a folder. Add that folder in the Windows app and new
 matches appear on their own, or connect the app to the bot under **Match bot** to see what it has
-found, open matches, follow players and fetch older ones. Setup is one script: `match-bot/install.ps1` on Windows or
+found, open matches, follow players and fetch older ones. The Windows app can set the bot up itself
+(**Match bot** → **Set up the bot on this PC**); otherwise setup is one script: `match-bot/install.ps1` on Windows or
 `match-bot/install.sh` on Linux and macOS. See [match-bot/README.md](match-bot/README.md).
 
 ## Layout
