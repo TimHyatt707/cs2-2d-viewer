@@ -570,3 +570,40 @@ export function RemoveLocalBot({ onRemoved }: { onRemoved: () => void }) {
     </div>
   );
 }
+
+/** When using another bot: the bot inside the app is still set up (and starts with the app). Offer to remove it. */
+export function LeftoverEmbeddedBot() {
+  const [emb, setEmb] = useState<EmbeddedBotStatus | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [removed, setRemoved] = useState(false);
+  useEffect(() => {
+    embeddedBotStatus().then(setEmb, () => setEmb(null));
+  }, []);
+  if (removed) return <p className="bot-note">Removed the bot inside the app. Your demos are still in their folder.</p>;
+  if (!emb?.configured) return null;
+  return (
+    <div className="bot-form bot-remove">
+      <p className="muted">
+        <b>The bot inside this app is also set up</b>
+        {emb.running ? " and running" : ""}. If it uses the same Steam account as this bot, the two keep logging each other out. Removing it deletes its
+        saved Steam login, settings and match list; demos stay in their folder.
+      </p>
+      {error && <p className="bot-problem">{error}</p>}
+      <div className="bot-actions">
+        <button
+          className="danger"
+          onClick={async () => {
+            try {
+              await embeddedBotRemove();
+              setRemoved(true);
+            } catch (e) {
+              setError(String(e));
+            }
+          }}
+        >
+          Remove the bot inside the app
+        </button>
+      </div>
+    </div>
+  );
+}

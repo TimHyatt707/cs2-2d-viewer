@@ -56,3 +56,23 @@ export function setExtraFolders(folders: string[]) {
     /* ignore */
   }
 }
+
+const HIDDEN_KEY = "cs2v.hiddenFolders";
+
+/** Folders the app found by itself (CS2's replay folders) that the user chose not to scan. */
+export function hiddenFolders(): string[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(HIDDEN_KEY) ?? "[]");
+    return Array.isArray(v) ? v.filter((x) => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+export function setHiddenFolders(folders: string[]) {
+  try {
+    localStorage.setItem(HIDDEN_KEY, JSON.stringify(folders));
+  } catch {
+    /* ignore */
+  }
+}

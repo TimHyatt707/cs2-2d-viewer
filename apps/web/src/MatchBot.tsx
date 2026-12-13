@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { isDesktop } from "./demo-source/desktop";
 import { botInstall, botSetupStatus, botStart, dockerStart, embeddedBotStatus, type BotSetupStatus, type EmbeddedBotStatus } from "./demo-source/bot-setup";
-import { EmbeddedSettings, EmbeddedStopped, LocalBotSetup, RemoveLocalBot, SetupLog, useSetupLog } from "./BotSetup";
+import { EmbeddedSettings, EmbeddedStopped, LeftoverEmbeddedBot, LocalBotSetup, RemoveLocalBot, SetupLog, useSetupLog } from "./BotSetup";
 import { prettyMapName } from "@cs2v/map-data";
 import {
   botBackfill,
@@ -150,6 +150,7 @@ export function MatchBot({ onOpen, busy, onError }: { onOpen: (f: File) => void;
           <>
             {connectForm}
             {DESKTOP && saved && <RemoveLocalBot onRemoved={forget} />}
+            {DESKTOP && saved && <LeftoverEmbeddedBot />}
           </>
         )}
       </section>
