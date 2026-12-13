@@ -1,0 +1,44 @@
+/* The match bot panel (MatchBot.tsx). Builds on .panel and .rows in app.css. */
+.bot .panel-head > b { display: flex; align-items: center; gap: 8px; }
+.bot .panel-head > span { display: flex; align-items: center; }
+.bot .panel-head button:disabled { opacity: 0.5; cursor: default; }
+.bot-state { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: #8b95a7; }
+.bot-state::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.bot-state.ok { color: #5be49b; }
+.bot-state.ok::before { box-shadow: 0 0 8px #5be49b; }
+.bot-state.wait { color: #ffcf7a; }
+.bot-state.bad { color: #ff7a86; }
+
+.bot-rows { max-height: 40vh; overflow-y: auto; scrollbar-width: thin; }
+.bot-rows li > button:first-child:disabled { cursor: default; }
+.bot-rows li > button:first-child:disabled .row-map, .bot-rows li > button:first-child:disabled .row-name { opacity: 0.55; }
+.bot-tag { padding: 2px 7px; border-radius: 6px; font-size: 11px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; background: rgba(255, 255, 255, 0.06); color: #8b95a7; white-space: nowrap; }
+.bot-tag.wait { background: rgba(245, 165, 36, 0.16); color: #ffcf7a; }
+.bot-tag.bad { background: rgba(255, 77, 94, 0.14); color: #ff9aa3; }
+
+.bot-meta { margin: 8px 0 0; color: #5d6676; font-size: 12px; }
+.bot-note { margin: 8px 0 0; color: #5be49b; font-size: 13px; }
+.bot-problem { margin: 8px 0 0; color: #ffb3ba; font-size: 13px; }
+.bot-problem button { margin-left: 6px; background: none; border: 1px solid rgba(255, 179, 186, 0.4); color: inherit; border-radius: 7px; padding: 2px 10px; cursor: pointer; font: inherit; font-size: 12px; }
+
+.bot-more { margin-top: 10px; color: #8b95a7; font-size: 13px; }
+.bot-more summary { cursor: pointer; }
+.bot-more[open] summary { color: #eef1f6; margin-bottom: 8px; }
+
+.bot-form { display: grid; gap: 8px; }
+.bot-form label { display: grid; gap: 4px; color: #8b95a7; font-size: 12px; }
+.bot-form input { width: 100%; background: rgba(0, 0, 0, 0.35); border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 9px; padding: 8px 10px; color: #eef1f6; font: inherit; font-size: 13px; }
+.bot-form input:focus { outline: none; border-color: rgba(77, 163, 255, 0.6); }
+.bot-inline { display: flex; gap: 6px; }
+.bot-actions { display: flex; gap: 6px; }
+.bot-form button, .bot-players button.danger, .bot-players button.ghost { background: #fff; color: #0a0c10; border: 0; border-radius: 8px; padding: 7px 16px; cursor: pointer; font: inherit; font-size: 13px; font-weight: 650; white-space: nowrap; }
+.bot-form button:disabled { opacity: 0.45; cursor: default; }
+.bot-form button.ghost, .bot-players button.ghost { background: rgba(255, 255, 255, 0.08); color: #eef1f6; border: 1px solid rgba(255, 255, 255, 0.12); }
+.bot-players button.danger { background: #ff4d5e; color: #fff; padding: 4px 12px; }
+.bot-players button.ghost { padding: 4px 12px; }
+
+.bot-players { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 4px; }
+.bot-players li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 4px 0; }
+.bot-players code { color: #ffcf7a; font-size: 12px; }
+.bot-grow { flex: 1; }
+.bot-player-error { flex-basis: 100%; margin: 0; color: #ff9aa3; font-size: 12px; }

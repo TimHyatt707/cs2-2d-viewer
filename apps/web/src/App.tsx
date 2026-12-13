@@ -6,6 +6,7 @@ import { demoKey, deleteReplay, listReplays, loadReplay, saveReplay, type Replay
 import { ensurePermission, folderPickerSupported, pickFolder, savedFolder, scanFolder, type FolderDemo } from "./demo-source/folder";
 import { isDesktop } from "./demo-source/desktop";
 import { DesktopDemos } from "./DesktopDemos";
+import { MatchBot } from "./MatchBot";
 import { prettyMapName, getMap } from "@cs2v/map-data";
 import "@fontsource/barlow-condensed/700.css";
 import "@fontsource-variable/inter";
@@ -29,6 +30,11 @@ const STAGE_TEXT: Record<string, string> = {
 
 /** Running inside the Windows app, which lists the demos it finds instead of asking for a folder. */
 const DESKTOP = isDesktop();
+/**
+ * The match bot panel: in the app, and on plain-http copies of the site (the dev server). The
+ * https website can't call a bot at an http address on your network, so it's hidden there.
+ */
+const SHOW_BOT = DESKTOP || (typeof location !== "undefined" && location.protocol === "http:");
 
 export function App() {
   const parser = useRef<DemoParser | null>(null);
@@ -282,7 +288,7 @@ export function App() {
 
       {status.kind === "error" && <div className="error">{status.message}</div>}
 
-      {(recent.length > 0 || folderPickerSupported()) && (
+      {(recent.length > 0 || folderPickerSupported() || SHOW_BOT) && (
         <div className="lists">
           {DESKTOP ? (
             <DesktopDemos onOpen={open} busy={busy} onError={(message) => setStatus({ kind: "error", message })} />
@@ -323,6 +329,7 @@ export function App() {
               )}
             </section>
           )}
+          {SHOW_BOT && <MatchBot onOpen={open} busy={busy} onError={(message) => setStatus({ kind: "error", message })} />}
           {recent.length > 0 && (
             <section className="panel">
               <div className="panel-head">
