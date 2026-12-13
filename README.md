@@ -47,14 +47,23 @@ inside the app (`apps/web/src/demo-source/desktop.ts`, `DesktopDemos.tsx`). Fold
 
 ## Match bot: download your matchmaking demos automatically
 
-`match-bot/` is an optional service you run yourself in Docker. It uses a Steam bot account to
-follow your CS2 match history (the same way Leetify and similar sites do) and saves every new
-Premier and competitive demo as a `.dem` in a folder. Add that folder in the Windows app and new
-matches appear on their own, or connect the app to the bot under **Match bot** to see what it has
-found, open matches, follow players and fetch older ones. The Windows app can run the bot itself, with no
-Docker (**Match bot** → **Inside this app**), or set it up as an always-on Docker service; otherwise
-setup is one script: `match-bot/install.ps1` on Windows or
-`match-bot/install.sh` on Linux and macOS. See [match-bot/README.md](match-bot/README.md).
+The optional match bot (`match-bot/`) uses a separate free Steam bot account to follow your CS2
+match history, the same way Leetify and similar sites do. It saves every new Premier and
+competitive demo as a `.dem` before Valve deletes it. In the Windows app's **Match bot** panel you
+see what it has found, open matches, log the bot account in, follow players and fetch older
+matches.
+
+Ways to run it:
+
+- **Inside the Windows app**, nothing else to install: **Match bot** → **Inside this app**. It
+  runs while the app is open, or in the system tray.
+- **As an always-on Docker service on your PC**: **Match bot** → **Docker service, always on**
+  (needs Docker Desktop), or the install script (`match-bot/install.ps1` on Windows,
+  `match-bot/install.sh` on Linux and macOS).
+- **On a server** (home server, NAS, Proxmox VM or LXC), with the app connecting over your
+  network: follow the step-by-step [server install guide](match-bot/INSTALL-DOCKER.md).
+
+Setup details, the bot account, commands and the API: [match-bot/README.md](match-bot/README.md).
 
 ## Layout
 
@@ -69,7 +78,7 @@ One codebase, shared by the website and the Windows app:
 | `packages/player` | Playback clock, PixiJS map renderer, and the React viewer (scoreboard, kill feed, timeline). |
 | `apps/web` | The website shell. `src/demo-source/` is where demos come from: drag and drop, file picker and unzip on the web; Steam folder scanning in the app. |
 | `apps/desktop` | The Windows app: Tauri config, icons and the Rust commands for finding, listing, reading and watching demos. |
-| `match-bot` | Optional Docker service that follows your match history with a Steam bot account and downloads each new demo. Standalone Node project, not part of the pnpm workspace. |
+| `match-bot` | Optional match bot that follows your match history with a Steam bot account and downloads each new demo; runs inside the Windows app or in Docker ([README](match-bot/README.md), [server guide](match-bot/INSTALL-DOCKER.md)). Standalone Node project, not part of the pnpm workspace. |
 
 ## How it works
 
