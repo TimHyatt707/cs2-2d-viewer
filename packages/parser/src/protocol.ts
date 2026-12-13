@@ -11,5 +11,5 @@ export interface WorkerRequest {
 
 export type WorkerResponse =
   | { id: number; kind: "stage"; stage: ParseStage | "unpacking" }
-  | { id: number; kind: "done"; replay: ArrayBuffer }
+  | { id: number; kind: "done"; replay: ArrayBuffer; tainted?: boolean }
   | { id: number; kind: "error"; message: string };

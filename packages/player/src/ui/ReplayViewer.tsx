@@ -10,6 +10,9 @@ import { KillFeed } from "./KillFeed";
 import { DamageFeed } from "./DamageFeed";
 import { Legend } from "./Legend";
 import { Insights } from "./Insights";
+import { Duels } from "./Duels";
+import { DuelStrip } from "./DuelStrip";
+import { analyzeDuels, type Duel } from "../duels";
 import { EconomyChart } from "./EconomyChart";
 import { Timeline } from "./Timeline";
 import { Scoreboard } from "./Scoreboard";
@@ -49,6 +52,9 @@ export function ReplayViewer({ replay, title, onClose, actions }: ReplayViewerPr
   const [heatOn, setHeatOn] = useState(false);
   const [insOn, setInsOn] = useState(false);
   const [ecoOn, setEcoOn] = useState(false);
+  const [duelsOn, setDuelsOn] = useState(false);
+  const [duel, setDuel] = useState<Duel | null>(null);
+  const duelReport = useMemo(() => analyzeDuels(replay), [replay]);
   const [heatFilter, setHeatFilter] = useState<HeatFilter>(defaultHeatFilter);
   const points = useMemo(() => (heatOn ? heatPoints(replay, heatFilter) : []), [heatOn, heatFilter, replay]);
   const [, refresh] = useReducer((n: number) => n + 1, 0);
@@ -74,6 +80,19 @@ export function ReplayViewer({ replay, title, onClose, actions }: ReplayViewerPr
   useEffect(() => {
     if (rendererRef.current) rendererRef.current.selected = selected;
   }, [selected]);
+
+  useEffect(() => {
+    if (rendererRef.current) rendererRef.current.duel = duel;
+  }, [duel]);
+
+  const watchDuel = (d: Duel) => {
+    setDuelsOn(false);
+    setDuel(d);
+    clock.seek(d.startTick - replay.meta.tickRate);
+    clock.setSpeed(0.5);
+    clock.play();
+    refresh();
+  };
 
   useEffect(() => {
     if (heatOn) clock.pause();
@@ -108,7 +127,13 @@ export function ReplayViewer({ replay, title, onClose, actions }: ReplayViewerPr
         case "E":
           setEcoOn((v) => !v);
           break;
+        case "d":
+        case "D":
+          clock.pause();
+          setDuelsOn((v) => !v);
+          break;
         case "Escape":
+          setDuelsOn(false);
           setEcoOn(false);
           setInsOn(false);
           setBoard(false);
@@ -225,6 +250,7 @@ export function ReplayViewer({ replay, title, onClose, actions }: ReplayViewerPr
           <div><kbd>[</kbd><kbd>]</kbd> previous / next round</div>
           <div><kbd>I</kbd> match insights</div>
           <div><kbd>E</kbd> economy</div>
+          <div><kbd>D</kbd> duels</div>
           <div><kbd>Tab</kbd> player stats · <kbd>H</kbd> heatmap</div>
           <div>Scroll to zoom, drag to pan, double-click to reset</div>
         </div>
@@ -267,12 +293,26 @@ export function ReplayViewer({ replay, title, onClose, actions }: ReplayViewerPr
               />
             </div>
           )}
+          {duel && (
+            <DuelStrip
+              replay={replay}
+              duel={duel}
+              tick={tick}
+              onSeek={(t) => (clock.seek(t), refresh())}
+              onPrev={duel.id > 0 ? () => watchDuel(duelReport.duels[duel.id - 1]) : undefined}
+              onNext={duel.id + 1 < duelReport.duels.length ? () => watchDuel(duelReport.duels[duel.id + 1]) : undefined}
+              onClose={() => setDuel(null)}
+            />
+          )}
           <Timeline replay={replay} clock={clock} state={state} playing={clock.playing} speed={clock.speed} onChange={refresh}>
             <button className={`cs2v-dock-btn primary${board ? " on" : ""}`} onClick={() => setBoard((b) => !b)} title="Player stats (hold Tab)">
               <Stats /> Player stats <kbd>Tab</kbd>
             </button>
             <button className="cs2v-dock-btn accent" onClick={() => (clock.pause(), setInsOn(true))} title="Match insights (I)">
               <Insight /> Insights <kbd>I</kbd>
+            </button>
+            <button className={`cs2v-dock-btn${duelsOn || duel ? " on" : ""}`} onClick={() => (clock.pause(), setDuelsOn(true))} title="Every rifle duel, with shot accuracy (D)">
+              Duels <kbd>D</kbd>
             </button>
             <button className={`cs2v-dock-btn${ecoOn ? " on" : ""}`} onClick={() => setEcoOn((v) => !v)} title="Economy per round (E)">
               Economy
@@ -285,6 +325,9 @@ export function ReplayViewer({ replay, title, onClose, actions }: ReplayViewerPr
         </>
       )}
       {insOn && <Insights replay={replay} initial={selected >= 0 ? { kind: "player", player: selected } : undefined} onClose={() => setInsOn(false)} />}
+      {duelsOn && (
+        <Duels replay={replay} report={duelReport} initialPlayer={selected} onWatch={watchDuel} onClose={() => setDuelsOn(false)} />
+      )}
       {board && <Scoreboard replay={replay} state={state} scoreT={scoreNow(state, TEAM_T)} scoreCT={scoreNow(state, TEAM_CT)} onClose={() => setBoard(false)} />}
       <div className="cs2v-credit">Radar © Valve</div>
     </div>

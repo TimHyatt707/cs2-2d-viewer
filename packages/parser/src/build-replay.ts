@@ -30,7 +30,7 @@ export interface ParserWasm {
 
 type GameEvent = Record<string, unknown> & { tick: number; event_name: string };
 
-export type ParseStage = "header" | "positions" | "events" | "grenades" | "building";
+export type ParseStage = "header" | "positions" | "events" | "grenades" | "duels" | "building";
 
 export interface BuildOptions {
   source?: string;
@@ -38,6 +38,8 @@ export interface BuildOptions {
   /** Sample every Nth tick. 4 at 64 tick = 16 Hz. */
   sampleStride?: number;
   onStage?: (stage: ParseStage) => void;
+  /** Called when an optional pass (duel data) fails; the replay is still built without it. */
+  onOptionalFailure?: (pass: "shots" | "spotting", error: unknown) => void;
 }
 
 const TICK_PROPS = [
@@ -59,6 +61,28 @@ const TICK_PROPS = [
   "last_place_name",
   "current_equip_value",
 ];
+
+/**
+ * The shooter's state on every weapon_fire, for the duel analyzer. Read in its own optional
+ * pass after everything else, so a demo still loads if demoparser2 can't provide these.
+ */
+const SHOT_PROPS = [
+  "velocity_X",
+  "velocity_Y",
+  "velocity_Z",
+  "pitch",
+  "yaw",
+  "is_airborne",
+  "ducking",
+  "duck_amount",
+  "is_walking",
+  "is_scoped",
+  "shots_fired",
+  "accuracy_penalty",
+];
+
+/** Who had whom spotted, read in its own optional pass at the same ticks as the positions. */
+const SPOT_PROPS = ["approximate_spotted_by"];
 
 const EVENTS = [
   "round_start",
@@ -105,8 +129,27 @@ export function buildReplay(wasm: ParserWasm, demo: Uint8Array, opts: BuildOptio
   opts.onStage?.("grenades");
   const nades = wasm.parseGrenades(demo);
 
+  // Optional duel data: each pass may fail on its own without breaking the replay.
+  opts.onStage?.("duels");
+  let shots: GameEvent[] | null = null;
+  try {
+    shots = wasm.parseEvents(demo, ["weapon_fire"], SHOT_PROPS, []);
+  } catch (e) {
+    opts.onOptionalFailure?.("shots", e);
+  }
+  // Spotting at the 16 Hz grid for the whole match, plus every tick in the 4 s before each
+  // bullet hit or kill, so reaction times aren't limited to 16 Hz.
+  const fine = fightTicks(events, stride);
+  const spotTicks = new Int32Array([...new Set([...wanted, ...fine])].sort((a, b) => a - b));
+  let spots: Record<string, unknown[]> | null = null;
+  try {
+    spots = wasm.parseTicks(demo, SPOT_PROPS, spotTicks);
+  } catch (e) {
+    opts.onOptionalFailure?.("spotting", e);
+  }
+
   opts.onStage?.("building");
-  return assemble(header, cols, events, nades, stride, opts);
+  return assemble(header, cols, events, nades, stride, opts, shots, spots, new Set(fine));
 }
 
 function assemble(
@@ -116,6 +159,9 @@ function assemble(
   nadeCols: Record<string, unknown[]>,
   stride: number,
   opts: BuildOptions,
+  shots: GameEvent[] | null = null,
+  spots: Record<string, unknown[]> | null = null,
+  fineTicks: Set<number> = new Set(),
 ): Replay {
   const col = <T>(name: string) => (cols[name] ?? []) as T[];
   const tickCol = col<number>("tick");
@@ -200,6 +246,29 @@ function assemble(
   const ALIVE = col<boolean>("is_alive"), FLASH = col<number>("flash_duration"), CLAN = col<string>("team_clan_name");
   const PLACE = col<string>("last_place_name");
   const EQUIP = col<number>("current_equip_value");
+  // Spotting rows, grouped by tick like the position rows.
+  const spotTick = (spots?.tick ?? []) as number[];
+  const spotSid = (spots?.steamid ?? []) as unknown[];
+  const spotVal = (spots?.approximate_spotted_by ?? []) as unknown[];
+  const hasSpotted = spotTick.length > 0 && spotVal.length === spotTick.length && spotSid.length === spotTick.length;
+  const spotRows = new Map<number, [number, number]>();
+  if (hasSpotted) {
+    for (let i = 0; i < spotTick.length; ) {
+      const t = spotTick[i];
+      let j = i;
+      while (j < spotTick.length && spotTick[j] === t) j++;
+      spotRows.set(t, [i, j]);
+      i = j;
+    }
+  }
+  // Shooter state per weapon_fire, keyed by tick and steamid.
+  const shotState = new Map<string, Record<string, number | boolean>[]>();
+  for (const e of shots ?? []) {
+    const key = `${e.tick}:${e.user_steamid}`;
+    const list = shotState.get(key) ?? [];
+    list.push(readShotState(e));
+    shotState.set(key, list);
+  }
 
   const outRounds: Round[] = rounds.map((r) => {
     const firstTick = Math.floor(r.startTick / stride) * stride;
@@ -221,6 +290,7 @@ function assemble(
       flash: new Uint8Array(n),
       grenadePath: new Float32Array(0),
       place: new Uint8Array(n),
+      ...(hasSpotted ? { spotted: new Uint32Array(n) } : {}),
     };
     let clanT = "";
     let clanCT = "";
@@ -253,6 +323,15 @@ function assemble(
           if (CLAN[i] && firstTick + s * stride >= r.freezeEndTick) {
             if (team === TEAM_T) clanT ||= CLAN[i];
             else clanCT ||= CLAN[i];
+          }
+        }
+      }
+      if (tracks.spotted) {
+        const sr = spotRows.get(firstTick + s * stride);
+        if (sr) {
+          for (let i = sr[0]; i < sr[1]; i++) {
+            const p = playerIndex.get(String(spotSid[i]));
+            if (p !== undefined) tracks.spotted[s * P + p] = spottedMask(spotVal[i], pidx);
           }
         }
       }
@@ -297,7 +376,12 @@ function assemble(
       clanCT,
       equip,
       tracks,
-      events: roundEvents(events, r.startTick, r.lastTick, pidx),
+      events: roundEvents(events, r.startTick, r.lastTick, pidx, shotState),
+      ...(hasSpotted && fineTicks.size
+        ? (({ windows, sight }) => (windows.length ? { sightWindows: windows, sight } : {}))(
+            sightIntervals(r.freezeEndTick, r.lastTick, stride, spotRows, fineTicks, spotSid, spotVal, playerIndex, pidx),
+          )
+        : {}),
       grenades,
     };
   });
@@ -382,7 +466,122 @@ function findRounds(events: GameEvent[], lastTick: number): RoundSkeleton[] {
   return rounds;
 }
 
-function roundEvents(events: GameEvent[], from: number, to: number, pidx: (sid: unknown) => number): ReplayEvent[] {
+const NOT_GUN = /hegrenade|inferno|molotov|incgrenade|flashbang|smokegrenade|decoy|knife|bayonet|taser|world|c4/;
+const FIGHT_LOOKBACK_TICKS = 64 * 4;
+
+/** Every tick in the few seconds before each bullet hit or kill (off the 16 Hz grid). */
+function fightTicks(events: GameEvent[], stride: number): number[] {
+  const out = new Set<number>();
+  for (const e of events) {
+    if (e.event_name !== "player_hurt" && e.event_name !== "player_death") continue;
+    if (!e.attacker_steamid || e.attacker_steamid === e.user_steamid || NOT_GUN.test(String(e.weapon ?? ""))) continue;
+    for (let t = Math.max(0, e.tick - FIGHT_LOOKBACK_TICKS); t <= e.tick; t++) if (t % stride !== 0) out.add(t);
+  }
+  return [...out];
+}
+
+/** Fight windows (runs of consecutive fine ticks) and the sighting intervals inside them, for one round. */
+function sightIntervals(
+  from: number,
+  to: number,
+  stride: number,
+  spotRows: Map<number, [number, number]>,
+  fineTicks: Set<number>,
+  spotSid: unknown[],
+  spotVal: unknown[],
+  playerIndex: Map<string, number>,
+  pidx: (sid: unknown) => number,
+): { windows: number[]; sight: number[] } {
+  const windows: number[] = [];
+  const sight: number[] = [];
+  let t = from;
+  while (t <= to) {
+    // A window is a run of ticks that were all read (fine ticks plus the grid ticks between them).
+    if (!fineTicks.has(t)) {
+      t++;
+      continue;
+    }
+    // A window is a run of consecutive read ticks: the grid tick before, the fine ticks, and the
+    // grid ticks between and after them.
+    const start = t - 1 >= from && spotRows.has(t - 1) ? t - 1 : t;
+    let end = t;
+    while (end + 1 <= to && spotRows.has(end + 1) && (fineTicks.has(end) || fineTicks.has(end + 1))) end++;
+    windows.push(start, end);
+    const open = new Map<number, number>(); // viewer*64+target -> from tick
+    for (let k = start; k <= end + 1; k++) {
+      const seen = new Set<number>();
+      const r = k <= end ? spotRows.get(k) : undefined;
+      if (r) {
+        for (let i = r[0]; i < r[1]; i++) {
+          const target = playerIndex.get(String(spotSid[i]));
+          if (target === undefined) continue;
+          const list = spotVal[i];
+          if (!Array.isArray(list)) continue;
+          for (const sid of list) {
+            const viewer = pidx(sid);
+            if (viewer < 0) continue;
+            const key = viewer * 64 + target;
+            seen.add(key);
+            if (!open.has(key)) open.set(key, k);
+          }
+        }
+      }
+      for (const [key, f] of [...open]) {
+        if (!seen.has(key)) {
+          sight.push(Math.floor(key / 64), key % 64, f, k - 1);
+          open.delete(key);
+        }
+      }
+    }
+    t = end + 1;
+  }
+  return { windows, sight };
+}
+
+/** Bitmask of the players (index < 32) in a list of steamids. */
+function spottedMask(list: unknown, pidx: (sid: unknown) => number): number {
+  if (!Array.isArray(list)) return 0;
+  let m = 0;
+  for (const sid of list) {
+    const q = pidx(sid);
+    if (q >= 0 && q < 32) m |= 1 << q;
+  }
+  return m >>> 0;
+}
+
+/** The shooter's movement and aim at a weapon_fire, rounded to keep the replay small. */
+function readShotState(e: GameEvent) {
+  const num = (k: string) => (typeof e[k] === "number" && Number.isFinite(e[k]) ? (e[k] as number) : undefined);
+  const r1 = (v: number) => Math.round(v * 10) / 10;
+  const out: Record<string, number | boolean> = {};
+  const vx = num("user_velocity_X");
+  const vy = num("user_velocity_Y");
+  if (vx !== undefined && vy !== undefined) out.speed = r1(Math.hypot(vx, vy));
+  const vz = num("user_velocity_Z");
+  if (vz !== undefined) out.vz = r1(vz);
+  const pitch = num("user_pitch");
+  if (pitch !== undefined) out.pitch = r1(pitch);
+  const yaw = num("user_yaw");
+  if (yaw !== undefined) out.yaw = r1(yaw);
+  if (typeof e.user_is_airborne === "boolean") out.air = e.user_is_airborne;
+  const duckAmt = num("user_duck_amount");
+  if (typeof e.user_ducking === "boolean" || duckAmt !== undefined) out.duck = !!e.user_ducking || (duckAmt ?? 0) >= 0.5;
+  if (typeof e.user_is_walking === "boolean") out.walk = e.user_is_walking;
+  if (typeof e.user_is_scoped === "boolean") out.scoped = e.user_is_scoped;
+  const spray = num("user_shots_fired");
+  if (spray !== undefined) out.spray = spray;
+  const pen = num("user_accuracy_penalty");
+  if (pen !== undefined) out.pen = Math.round(pen * 10000) / 10000;
+  return out;
+}
+
+function roundEvents(
+  events: GameEvent[],
+  from: number,
+  to: number,
+  pidx: (sid: unknown) => number,
+  shotState: Map<string, Record<string, number | boolean>[]>,
+): ReplayEvent[] {
   const out: ReplayEvent[] = [];
   const pos = (e: GameEvent, who: string): [number, number, number] | null =>
     typeof e[`${who}_X`] === "number"
@@ -431,7 +630,7 @@ function roundEvents(events: GameEvent[], from: number, to: number, pidx: (sid: 
         });
         break;
       case "weapon_fire":
-        out.push({ type: "shot", tick: e.tick, player: pidx(e.user_steamid), weapon: String(e.weapon ?? "") });
+        out.push({ type: "shot", tick: e.tick, player: pidx(e.user_steamid), weapon: String(e.weapon ?? ""), ...(shotState.get(`${e.tick}:${e.user_steamid}`)?.shift() ?? {}) });
         break;
       case "bomb_pickup":
       case "bomb_dropped":

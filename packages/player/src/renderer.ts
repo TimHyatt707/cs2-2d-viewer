@@ -2,8 +2,11 @@ import { Application, Assets, ColorMatrixFilter, Container, Graphics, Sprite, Te
 import { FLAG_ALIVE, RADAR_SIZE, TEAM_CT, isLowerLevel, worldToRadar, type Replay } from "@cs2v/replay-format";
 import type { MapInfo } from "@cs2v/map-data";
 import type { ViewState } from "./state";
+import type { Duel, ShotClass } from "./duels";
 import { playerNumbers, renderHeatCanvas, type HeatKind, type HeatPoint } from "./heatmap";
 import { iconUrl } from "./ui/GameIcon";
+
+const SHOT_HEX: Record<ShotClass, number> = { strafe: 0x4cd964, standing: 0x4cd964, slight: 0xf5a524, moving: 0xff4d4d, air: 0xff4d4d };
 
 export const COLORS = {
   t: 0xf5a524,
@@ -79,6 +82,8 @@ export class MapRenderer {
   private focus: { x0: number; y0: number; x1: number; y1: number } | null = null;
   private ready: Promise<void>;
   selected = -1;
+  /** A duel to highlight: a line between the two players while it's live, and its shots by accuracy class. */
+  duel: Duel | null = null;
 
   constructor(
     private host: HTMLElement,
@@ -453,6 +458,8 @@ export class MapRenderer {
       fx.moveTo(x0, y0).lineTo(x1, y1).stroke({ width: 1.5 * inv, color: COLORS.tracer, alpha: 0.8 * alpha });
     }
 
+    if (this.duel) this.drawDuel(fx, s, byIndex, inv, replay.meta.tickRate);
+
     // Bomb on the ground / planted.
     const b = s.bomb;
     if (b && b.kind !== "carried") {
@@ -764,6 +771,41 @@ export class MapRenderer {
   private teamColorOf(s: ViewState, player: number) {
     const f = s.frames.find((p) => p.index === player);
     return f?.team === TEAM_CT ? COLORS.ct : COLORS.t;
+  }
+
+  private drawDuel(fx: Graphics, s: ViewState, byIndex: Map<number, { x: number; y: number; z: number }>, inv: number, rate: number) {
+    const d = this.duel!;
+    if (s.roundIndex !== d.roundIndex || s.tick < d.startTick - rate || s.tick > d.endTick + rate) return;
+    const a = byIndex.get(d.sides[0].player);
+    const b = byIndex.get(d.sides[1].player);
+    if (!a || !b) return;
+    const [ax, ay] = this.toScreen(a.x, a.y, a.z);
+    const [bx, by] = this.toScreen(b.x, b.y, b.z);
+    const live = s.tick >= d.startTick && s.tick <= d.endTick;
+    // Dashed line between the two.
+    const len = Math.hypot(bx - ax, by - ay);
+    const dash = 7 * inv;
+    for (let t = 0; t < len; t += dash * 2) {
+      const k0 = t / len;
+      const k1 = Math.min(1, (t + dash) / len);
+      fx.moveTo(ax + (bx - ax) * k0, ay + (by - ay) * k0).lineTo(ax + (bx - ax) * k1, ay + (by - ay) * k1);
+    }
+    fx.stroke({ width: 1.6 * inv, color: 0xffffff, alpha: live ? 0.7 : 0.3 });
+    for (const [x, y] of [[ax, ay], [bx, by]]) {
+      fx.circle(x, y, 13 * inv).stroke({ width: 2 * inv, color: 0xffffff, alpha: live ? 0.55 : 0.25 });
+    }
+    // Each shot pulses on the shooter in its class colour for half a second.
+    for (const side of d.sides) {
+      const f = byIndex.get(side.player);
+      if (!f) continue;
+      const [x, y] = this.toScreen(f.x, f.y, f.z);
+      for (const sh of side.shots) {
+        const age = s.tick - sh.tick;
+        if (age < 0 || age > rate / 2) continue;
+        const k = 1 - age / (rate / 2);
+        fx.circle(x, y, (10 + 10 * (1 - k)) * inv).stroke({ width: 3 * inv, color: SHOT_HEX[sh.cls], alpha: k });
+      }
+    }
   }
 
   destroy() {
