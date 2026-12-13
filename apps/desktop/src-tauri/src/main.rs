@@ -25,6 +25,7 @@ fn main() {
             bot_setup::docker_install,
             bot_setup::docker_start,
             bot_setup::open_link,
+            bot_setup::bot_uninstall,
         ])
         .run(tauri::generate_context!())
         .expect("error while running the CS2 2D viewer");

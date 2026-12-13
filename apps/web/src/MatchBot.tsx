@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { isDesktop } from "./demo-source/desktop";
 import { botInstall, botSetupStatus, botStart, dockerStart, type BotSetupStatus } from "./demo-source/bot-setup";
-import { LocalBotSetup, SetupLog, useSetupLog } from "./BotSetup";
+import { LocalBotSetup, RemoveLocalBot, SetupLog, useSetupLog } from "./BotSetup";
 import { prettyMapName } from "@cs2v/map-data";
 import {
   botBackfill,
@@ -112,6 +112,16 @@ export function MatchBot({ onOpen, busy, onError }: { onOpen: (f: File) => void;
           {settings && <button onClick={() => setEditing(false)}>Cancel</button>}
         </div>
         {connectForm}
+        {DESKTOP && settings && (
+          <RemoveLocalBot
+            onRemoved={() => {
+              saveBotSettings(null);
+              setSettings(null);
+              setStatus(null);
+              setEditing(false);
+            }}
+          />
+        )}
       </section>
     );
   }

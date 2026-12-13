@@ -4,8 +4,10 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import {
   botInstall,
   botSetupStatus,
+  botUninstall,
   DOCKER_DOCS,
   DOCKER_DOWNLOAD,
+  DOCKER_WINGET,
   dockerInstall,
   dockerStart,
   onBotSetupLog,
@@ -150,6 +152,9 @@ function SetupWizard({
       )}
       <details className="bot-howto" open={!st.dockerRunning}>
         <summary>{st.dockerInstalled ? "Help with Docker Desktop" : "Or install Docker Desktop yourself"}</summary>
+        <p className="bot-howto-sub">With PowerShell (or Terminal), then continue from step 3:</p>
+        <CopyCommand text={DOCKER_WINGET} />
+        <p className="bot-howto-sub">Or with the installer from Docker's site:</p>
         <ol>
           <li>
             Download Docker Desktop for Windows (AMD64 for most PCs, ARM64 for Snapdragon laptops) from{" "}
@@ -252,5 +257,94 @@ export function SetupLog({ lines }: { lines: string[] }) {
     <pre className="bot-log" ref={ref}>
       {lines.join("\n")}
     </pre>
+  );
+}
+
+/** A command to paste into PowerShell, with a copy button. */
+function CopyCommand({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="bot-cmd">
+      <code>{text}</code>
+      <button
+        type="button"
+        onClick={async () => {
+          let ok = false;
+          try {
+            await navigator.clipboard.writeText(text);
+            ok = true;
+          } catch {
+            // The web view may not allow the async clipboard; fall back to a hidden text box.
+            const t = document.createElement("textarea");
+            t.value = text;
+            document.body.appendChild(t);
+            t.select();
+            ok = document.execCommand("copy");
+            t.remove();
+          }
+          if (ok) {
+            setCopied(true);
+            setTimeout(() => setCopied(false), 1500);
+          }
+        }}
+      >
+        {copied ? "Copied" : "Copy"}
+      </button>
+    </div>
+  );
+}
+
+/** For the bot this app set up: removes it from this PC (after a second click). */
+export function RemoveLocalBot({ onRemoved }: { onRemoved: () => void }) {
+  const [st, setSt] = useState<BotSetupStatus | null>(null);
+  const [confirm, setConfirm] = useState(false);
+  const [working, setWorking] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const log = useSetupLog();
+  useEffect(() => {
+    botSetupStatus().then(setSt, () => setSt(null));
+  }, []);
+  if (!st?.installed && !working) return null;
+  return (
+    <div className="bot-form bot-remove">
+      <p className="muted">
+        <b>Remove the bot from this PC.</b> Stops it and deletes its container, its saved Steam login, its settings and its list of found matches. The
+        demos it saved stay in their folder, and Docker Desktop stays installed.
+      </p>
+      {error && <p className="bot-problem">{error}</p>}
+      <div className="bot-actions">
+        {confirm ? (
+          <>
+            <button
+              className="danger"
+              disabled={working}
+              onClick={async () => {
+                setWorking(true);
+                setError(null);
+                log.clear();
+                try {
+                  await botUninstall();
+                  onRemoved();
+                } catch (e) {
+                  setError(String(e));
+                } finally {
+                  setWorking(false);
+                }
+              }}
+            >
+              {working ? "Removing…" : "Yes, remove it"}
+            </button>
+            <button className="ghost" disabled={working} onClick={() => setConfirm(false)}>
+              Keep it
+            </button>
+          </>
+        ) : (
+          <button className="ghost" onClick={() => setConfirm(true)}>
+            Remove the bot from this PC
+          </button>
+        )}
+      </div>
+      <SetupLog lines={log.lines} />
+    </div>
   );
 }

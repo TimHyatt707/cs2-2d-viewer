@@ -183,6 +183,32 @@ pub async fn bot_stop(app: AppHandle) -> Result<(), String> {
     .map_err(|e| e.to_string())?
 }
 
+/// Removes this app's bot: stops it, deletes its container and image, and deletes its folder
+/// (code, .env with the API key and token, data/ with its Steam login and match list). The demos
+/// folder is kept. Docker Desktop stays installed.
+#[tauri::command]
+pub async fn bot_uninstall(app: AppHandle) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let dir = bot_dir(&app)?;
+        if let Some(docker) = docker_exe() {
+            if dir.join("docker-compose.yml").is_file() {
+                log(&app, "Stopping the bot and removing its container and image.");
+                run_logged(&app, quiet(&docker).current_dir(&dir).args(["compose", "-p", PROJECT, "down", "--rmi", "all"]))?;
+            }
+        } else if dir.join(".env").is_file() {
+            return Err("Docker Desktop isn't installed or can't be found, so the bot's container can't be removed.".into());
+        }
+        if dir.exists() {
+            log(&app, &format!("Deleting {}", dir.display()));
+            std::fs::remove_dir_all(&dir).map_err(|e| format!("Couldn't delete {}: {e}", dir.display()))?;
+        }
+        log(&app, "The bot is removed. Your demos are still in their folder.");
+        Ok(())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// Installs Docker Desktop with winget. Windows asks for permission; a restart may follow.
 #[tauri::command]
 pub async fn docker_install(app: AppHandle) -> Result<(), String> {

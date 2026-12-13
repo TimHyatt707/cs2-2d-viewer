@@ -23,6 +23,9 @@ export const botSetupStatus = () => invoke<BotSetupStatus>("bot_setup_status");
 export const botInstall = (apiKey: string | null, demosFolder: string | null) => invoke<void>("bot_install", { apiKey, demosFolder });
 export const botStart = () => invoke<void>("bot_start");
 export const botStop = () => invoke<void>("bot_stop");
+/** Removes this app's bot (container, image, folder with its login and settings); keeps the demos. */
+export const botUninstall = () => invoke<void>("bot_uninstall");
+export const DOCKER_WINGET = "winget install -e --id Docker.DockerDesktop";
 export const dockerInstall = () => invoke<void>("docker_install");
 export const dockerStart = () => invoke<void>("docker_start");
 /** Opens one of the setup help pages (the app only opens these). */
