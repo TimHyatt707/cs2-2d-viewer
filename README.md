@@ -1,5 +1,7 @@
 # CS2 2D Replay Viewer
 
+**[Download for Windows (x64)](https://github.com/TimHyatt707/cs2-2d-viewer/releases/latest/download/CS2-2D-Viewer-Setup.exe)** · [Portable ZIP](https://github.com/TimHyatt707/cs2-2d-viewer/releases/latest/download/CS2-2D-Viewer-portable.zip) · [Viewer only (.exe)](https://github.com/TimHyatt707/cs2-2d-viewer/releases/latest/download/CS2-2D-Viewer-portable.exe)
+
 Watch CS2 demos as a 2D top-down replay. Phase 1 is a static website: drop a `.dem` file on the
 page, it's parsed in your browser (nothing is uploaded) and played back on the map's radar.
 
@@ -25,10 +27,7 @@ pnpm --filter @cs2v/parser parse path/to/match.dem [out.cs2r]
 
 ## Windows app
 
-Download it from the **Build Windows app** workflow in the Actions tab (artifact
-`CS2-2D-Viewer-windows`), or from Releases when a `desktop-v*` tag is pushed. It holds a setup
-installer and a portable `.exe` that runs without installing. Both need WebView2, which Windows 10
-and 11 already have.
+The links above always point to the latest successful Windows build from main. Use the installer or extract the entire portable ZIP to include the match bot. The standalone EXE runs without the bundled bot. All versions require WebView2. Each desktop-v* tag also gets its own release.
 
 Build it yourself on Windows (needs Rust and the
 [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/)):
