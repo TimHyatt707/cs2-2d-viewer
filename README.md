@@ -45,6 +45,14 @@ from each demo's header, and watches the folders. The website switches to that s
 inside the app (`apps/web/src/demo-source/desktop.ts`, `DesktopDemos.tsx`). Folders added with
 **Add folder** are remembered.
 
+## Match bot: download your matchmaking demos automatically
+
+`match-bot/` is an optional service you run yourself in Docker. It uses a Steam bot account to
+follow your CS2 match history (the same way Leetify and similar sites do) and saves every new
+Premier and competitive demo as a `.dem` in a folder. Add that folder in the Windows app and new
+matches appear on their own. Setup is one script: `match-bot/install.ps1` on Windows or
+`match-bot/install.sh` on Linux and macOS. See [match-bot/README.md](match-bot/README.md).
+
 ## Layout
 
 One codebase, shared by the website and the Windows app:
@@ -58,6 +66,7 @@ One codebase, shared by the website and the Windows app:
 | `packages/player` | Playback clock, PixiJS map renderer, and the React viewer (scoreboard, kill feed, timeline). |
 | `apps/web` | The website shell. `src/demo-source/` is where demos come from: drag and drop, file picker and unzip on the web; Steam folder scanning in the app. |
 | `apps/desktop` | The Windows app: Tauri config, icons and the Rust commands for finding, listing, reading and watching demos. |
+| `match-bot` | Optional Docker service that follows your match history with a Steam bot account and downloads each new demo. Standalone Node project, not part of the pnpm workspace. |
 
 ## How it works
 
