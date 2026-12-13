@@ -134,6 +134,9 @@ export interface DuelSide {
   accurateShots: number;
   inaccurateHits: number;
   counterStrafes: number;
+  /** Shots fired in the air, and whether any burst had 2+ of them (a jump spray). */
+  jumpShots: number;
+  jumpSpray: boolean;
   /** Shots fired after moving (counter-strafed, slightly moving or moving). */
   movingStarts: number;
   /** First sight to first shot, only when it was a real reaction (see `reaction`). */
@@ -170,6 +173,8 @@ export interface Duel {
   smoke: boolean;
   wallbang: boolean;
   flashed: boolean;
+  /** Either player sprayed (2+ shots in one burst) while in the air. */
+  jumpSpray: boolean;
 }
 
 export interface PlayerDuelStats {
@@ -181,6 +186,9 @@ export interface PlayerDuelStats {
   accurateShots: number;
   inaccurateHits: number;
   hits: number;
+  /** Duels in which they jump-sprayed, and how many of those they won. */
+  jumpSprays: number;
+  jumpSprayWins: number;
   headshotKills: number;
   counterStrafes: number;
   movingStarts: number;
@@ -536,6 +544,7 @@ export function analyzeDuels(replay: Replay): DuelReport {
         smoke: kill.throughSmoke,
         wallbang: kill.wallbang,
         flashed: kill.attackerBlind || flashedAt(winner) || flashedAt(loser),
+        jumpSpray: sides[0].jumpSpray || sides[1].jumpSpray,
       });
     }
   });
@@ -653,11 +662,24 @@ function buildSide(
     accurateShots: out.filter((s) => s.accurate).length,
     inaccurateHits: out.filter((s) => s.hit && !s.accurate).length,
     counterStrafes: out.filter((s) => s.cls === "strafe").length,
+    jumpShots: out.filter((s) => s.cls === "air").length,
+    jumpSpray: hasJumpSpray(out),
     movingStarts: out.filter((s) => s.cls === "strafe" || s.cls === "slight" || s.cls === "moving").length,
     reactionMs,
     reaction,
     speedAtSight: sightS !== null ? Math.round(trackSpeed(replay, round, p, sightS)) : null,
   };
+}
+
+/** A burst (shots closer than burstGapMs) with at least 2 shots fired in the air. */
+function hasJumpSpray(shots: DuelShot[]): boolean {
+  let inAir = 0;
+  for (const s of shots) {
+    if (s.bullet === 1) inAir = 0;
+    if (s.cls === "air") inAir++;
+    if (inAir >= 2) return true;
+  }
+  return false;
 }
 
 function playerStats(replay: Replay, duels: Duel[]): PlayerDuelStats[] {
@@ -692,6 +714,8 @@ function playerStats(replay: Replay, duels: Duel[]): PlayerDuelStats[] {
       accurateShots: allShots.filter((s) => s.accurate).length,
       inaccurateHits: allShots.filter((s) => s.hit && !s.accurate).length,
       hits: allShots.filter((s) => s.hit).length,
+      jumpSprays: mine.filter((d) => d.sides[side(d)].jumpSpray).length,
+      jumpSprayWins: mine.filter((d) => won(d) && d.sides[side(d)].jumpSpray).length,
       headshotKills: mine.filter((d) => won(d) && d.headshotKill).length,
       counterStrafes: allShots.filter((s) => s.cls === "strafe").length,
       movingStarts: allShots.filter((s) => s.cls === "strafe" || s.cls === "slight" || s.cls === "moving").length,
@@ -816,6 +840,9 @@ function sideSentence(d: Duel, i: 0 | 1, name: (p: number) => string): string {
 /** The duel in two or three plain sentences. */
 export function duelVerdict(d: Duel, name: (p: number) => string): string {
   const parts = [sideSentence(d, 0, name), sideSentence(d, 1, name)];
+  for (const sd of d.sides) {
+    if (sd.jumpSpray) parts.push(`${name(sd.player)} jump-sprayed (${plural(sd.jumpShots, "shot")} in the air).`);
+  }
   if (d.seenFirst === 0 || d.seenFirst === 1) {
     const a = name(d.sides[d.seenFirst].player);
     const b = name(d.sides[1 - d.seenFirst].player);
@@ -850,6 +877,12 @@ export function playerTakeaways(s: PlayerDuelStats, opponentName: (p: number) =>
     const a = pc(s.winsSeenFirst, s.seenFirst);
     const b = pc(s.winsSeenSecond, s.duelsSeenSecond);
     out.push({ tone: "info", text: `Wins ${a}% of duels when seeing the enemy first, and ${b}% when seen first.` });
+  }
+  if (s.jumpSprays > 0) {
+    out.push({
+      tone: "bad",
+      text: `Jump-sprayed in ${plural(s.jumpSprays, "duel")} and won ${s.jumpSprayWins}. Shots in the air are wildly inaccurate.`,
+    });
   }
   const tough = s.vs.find((v) => v.duels >= 2 && v.wins * 2 < v.duels);
   if (tough) out.push({ tone: "bad", text: `Lost ${tough.duels - tough.wins} of ${tough.duels} duels against ${opponentName(tough.opponent)}.` });

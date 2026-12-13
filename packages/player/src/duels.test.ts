@@ -200,4 +200,25 @@ describe("duel detection", () => {
     expect(d.sides[0].reaction).toBe("held");
     expect(d.sides[0].reactionMs).toBeNull();
   });
+
+  it("flags a jump spray", () => {
+    const r = replay([
+      shot(100, 0, "weapon_ak47", 230, { air: true }),
+      shot(106, 0, "weapon_ak47", 230, { air: true }),
+      shot(112, 0, "weapon_ak47", 10),
+      hurt(112, 0, 1, "ak47", 100),
+      kill(112, 0, 1, "ak47"),
+    ]);
+    const rep = analyzeDuels(r);
+    const d = rep.duels[0];
+    expect(d.jumpSpray).toBe(true);
+    expect(d.sides[0].jumpShots).toBe(2);
+    expect(duelVerdict(d, (p) => ["a", "b"][p])).toContain("a jump-sprayed (2 shots in the air).");
+    expect(rep.players[0].jumpSprays).toBe(1);
+  });
+
+  it("doesn't call a single jump shot a spray", () => {
+    const r = replay([shot(100, 0, "weapon_ak47", 230, { air: true }), shot(140, 0, "weapon_ak47", 10), hurt(140, 0, 1, "ak47", 100), kill(140, 0, 1, "ak47")]);
+    expect(analyzeDuels(r).duels[0].jumpSpray).toBe(false);
+  });
 });

@@ -585,3 +585,5 @@
 .cs2v-duel-strip-head > div:first-child { flex: 1; }
 .cs2v-duel-strip-side small { color: var(--muted); font-size: 11px; }
 @media (max-width: 1200px) { .cs2v-duel-hero { grid-template-columns: 1fr; } .cs2v-duel-hero-tiles { grid-template-columns: repeat(3, 1fr); } .cs2v-howto-body { grid-template-columns: 1fr; } }
+
+.cs2v-duel-tags span.warn { background: rgba(255, 77, 77, 0.16); color: #ff9a90; }
