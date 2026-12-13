@@ -12,6 +12,7 @@
   },
   "scripts": {
     "typecheck": "tsc -p .",
+    "test": "vitest run",
     "parse": "node --max-old-space-size=8000 --import tsx scripts/parse-file.ts"
   },
   "dependencies": {

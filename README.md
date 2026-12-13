@@ -45,6 +45,26 @@ from each demo's header, and watches the folders. The website switches to that s
 inside the app (`apps/web/src/demo-source/desktop.ts`, `DesktopDemos.tsx`). Folders added with
 **Add folder** are remembered.
 
+## Match bot: download your matchmaking demos automatically
+
+The optional match bot (`match-bot/`) uses a separate free Steam bot account to follow your CS2
+match history, the same way Leetify and similar sites do. It saves every new Premier and
+competitive demo as a `.dem` before Valve deletes it. In the Windows app's **Match bot** panel you
+see what it has found, open matches, log the bot account in, follow players and fetch older
+matches.
+
+Ways to run it:
+
+- **Inside the Windows app**, nothing else to install: **Match bot** → **Inside this app**. It
+  runs while the app is open, or in the system tray.
+- **As an always-on Docker service on your PC**: **Match bot** → **Docker service, always on**
+  (needs Docker Desktop), or the install script (`match-bot/install.ps1` on Windows,
+  `match-bot/install.sh` on Linux and macOS).
+- **On a server** (home server, NAS, Proxmox VM or LXC), with the app connecting over your
+  network: follow the step-by-step [server install guide](match-bot/INSTALL-DOCKER.md).
+
+Setup details, the bot account, commands and the API: [match-bot/README.md](match-bot/README.md).
+
 ## Layout
 
 One codebase, shared by the website and the Windows app:
@@ -58,6 +78,7 @@ One codebase, shared by the website and the Windows app:
 | `packages/player` | Playback clock, PixiJS map renderer, and the React viewer (scoreboard, kill feed, timeline). |
 | `apps/web` | The website shell. `src/demo-source/` is where demos come from: drag and drop, file picker and unzip on the web; Steam folder scanning in the app. |
 | `apps/desktop` | The Windows app: Tauri config, icons and the Rust commands for finding, listing, reading and watching demos. |
+| `match-bot` | Optional match bot that follows your match history with a Steam bot account and downloads each new demo; runs inside the Windows app or in Docker ([README](match-bot/README.md), [server guide](match-bot/INSTALL-DOCKER.md)). Standalone Node project, not part of the pnpm workspace. |
 
 ## How it works
 
@@ -67,7 +88,12 @@ One codebase, shared by the website and the Windows app:
 2. `build-replay.ts` cuts that into rounds (dropping warm-up and restarted rounds), follows teams
    across half-time for the score, and packs each round into typed arrays. A 283 MB pro demo
    becomes about 9 MB raw / 2.6 MB gzipped, and parses in about 10 s in Chrome.
-3. The player keeps the current tick as a decimal, interpolates between samples every frame, and
+3. Each shot also carries the shooter's speed, crouch, scope and aim at that exact tick, and the
+   16 Hz samples record who had whom spotted. The Duels panel (`packages/player/src/duels.ts`)
+   uses this to find every rifle 1v1 that ended in a kill, grade each shot as accurate (speed at or
+   below 34% of the weapon's top speed) or not, and show who saw whom first. Thresholds and the
+   rifle list live in `DUEL_CONFIG` and `DUEL_WEAPONS` at the top of that file.
+4. The player keeps the current tick as a decimal, interpolates between samples every frame, and
    draws with WebGL. React re-renders the panels about 10 times a second.
 
 ## Updating after a CS2 patch
@@ -81,6 +107,7 @@ One codebase, shared by the website and the Windows app:
 ## Keyboard
 
 Space play/pause · ← → 5 s (Shift: 1 s) · ↑ ↓ speed · `,` `.` step · `[` `]` previous/next round ·
+`D` duels ·
 mouse wheel zoom · drag to pan · double-click to reset the view.
 
 ## Credits

@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { prettyMapName } from "@cs2v/map-data";
 import {
   extraFolders,
+  hiddenFolders,
+  setHiddenFolders,
   findDemoFolders,
   listDemos,
   onDemosChanged,
@@ -22,13 +24,16 @@ const PAGE = 15;
 export function DesktopDemos({ onOpen, busy, onError }: { onOpen: (f: File) => void; busy: boolean; onError: (message: string) => void }) {
   const [found, setFound] = useState<DemoFolder[] | null>(null);
   const [extra, setExtra] = useState<string[]>(extraFolders);
+  const [hidden, setHidden] = useState<string[]>(hiddenFolders);
   const [demos, setDemos] = useState<LocalDemo[] | null>(null);
   const [showAll, setShowAll] = useState(false);
   const [now, setNow] = useState(Date.now());
   const known = useRef<Set<string> | null>(null);
   const [fresh, setFresh] = useState<Set<string>>(new Set());
 
-  const folders = found ? [...found.map((f) => f.path), ...extra] : null;
+  const auto = found ? found.map((f) => f.path).filter((p) => !hidden.includes(p)) : null;
+  const hiddenFound = found ? found.map((f) => f.path).filter((p) => hidden.includes(p)) : [];
+  const folders = auto ? [...auto, ...extra] : null;
   const key = folders?.join("|");
 
   useEffect(() => {
@@ -69,15 +74,33 @@ export function DesktopDemos({ onOpen, busy, onError }: { onOpen: (f: File) => v
 
   const addFolder = async () => {
     const p = await pickFolder();
-    if (!p || extra.includes(p) || found?.some((f) => f.path === p)) return;
+    if (!p || extra.includes(p)) return;
+    if (found?.some((f) => f.path === p)) {
+      // One of CS2's folders the user hid earlier: scan it again.
+      const next = hidden.filter((x) => x !== p);
+      setHidden(next);
+      setHiddenFolders(next);
+      return;
+    }
     const next = [...extra, p];
     setExtra(next);
     setExtraFolders(next);
   };
   const removeFolder = (p: string) => {
-    const next = extra.filter((x) => x !== p);
-    setExtra(next);
-    setExtraFolders(next);
+    if (found?.some((f) => f.path === p)) {
+      const next = [...hidden, p];
+      setHidden(next);
+      setHiddenFolders(next);
+    } else {
+      const next = extra.filter((x) => x !== p);
+      setExtra(next);
+      setExtraFolders(next);
+    }
+  };
+  const restoreFolder = (p: string) => {
+    const next = hidden.filter((x) => x !== p);
+    setHidden(next);
+    setHiddenFolders(next);
   };
 
   const shown = demos ? (showAll ? demos : demos.slice(0, PAGE)) : [];
@@ -100,8 +123,10 @@ export function DesktopDemos({ onOpen, busy, onError }: { onOpen: (f: File) => v
         <p className="muted">Looking for your CS2 demos…</p>
       ) : demos.length === 0 ? (
         <p className="muted">
-          {found && found.length === 0 && extra.length === 0
-            ? "Couldn't find CS2 in your Steam libraries. Click Add folder and pick the folder your demos are in."
+          {folders && folders.length === 0
+            ? found && found.length > hiddenFound.length
+              ? "Couldn't find CS2 in your Steam libraries. Click Add folder and pick the folder your demos are in."
+              : "Not scanning any folders. Click Add folder to pick one."
             : "No demos yet. In CS2, go to Watch → Your Matches and download one. It shows up here on its own."}
         </p>
       ) : (
@@ -139,26 +164,31 @@ export function DesktopDemos({ onOpen, busy, onError }: { onOpen: (f: File) => v
         </button>
       )}
 
-      {folders && folders.length > 0 && (
+      {folders && (folders.length > 0 || hiddenFound.length > 0) && (
         <details className="desk-folders">
           <summary>
-            Scanning {folders.length} folder{folders.length > 1 ? "s" : ""}
+            Scanning {folders.length} folder{folders.length === 1 ? "" : "s"}
+            {hiddenFound.length > 0 ? ` (${hiddenFound.length} hidden)` : ""}
           </summary>
           <ul>
-            {found!.map((f) => (
-              <li key={f.path}>
-                <code>{f.path}</code>
+            {folders.map((p) => (
+              <li key={p}>
+                <code title={p}>{p}</code>
+                <button className="desk-folder-btn" title="Stop listing demos from this folder. Nothing is deleted." onClick={() => removeFolder(p)}>
+                  Remove
+                </button>
               </li>
             ))}
-            {extra.map((p) => (
-              <li key={p}>
-                <code>{p}</code>
-                <button className="row-x" title="Stop scanning this folder" onClick={() => removeFolder(p)}>
-                  ×
+            {hiddenFound.map((p) => (
+              <li key={p} className="desk-folder-hidden">
+                <code title={p}>{p}</code>
+                <button className="desk-folder-btn" onClick={() => restoreFolder(p)}>
+                  Show again
                 </button>
               </li>
             ))}
           </ul>
+          <p className="desk-folders-note">Removing a folder only stops the app listing it. The demos stay on disk.</p>
         </details>
       )}
     </section>

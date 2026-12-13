@@ -6,6 +6,7 @@ import { demoKey, deleteReplay, listReplays, loadReplay, saveReplay, type Replay
 import { ensurePermission, folderPickerSupported, pickFolder, savedFolder, scanFolder, type FolderDemo } from "./demo-source/folder";
 import { isDesktop } from "./demo-source/desktop";
 import { DesktopDemos } from "./DesktopDemos";
+import { MatchBot } from "./MatchBot";
 import { prettyMapName, getMap } from "@cs2v/map-data";
 import "@fontsource/barlow-condensed/700.css";
 import "@fontsource-variable/inter";
@@ -23,11 +24,17 @@ const STAGE_TEXT: Record<string, string> = {
   positions: "Reading player positions",
   events: "Reading kills, rounds and bomb events",
   grenades: "Tracing grenades",
+  duels: "Reading shots for duel accuracy",
   building: "Building the replay",
 };
 
 /** Running inside the Windows app, which lists the demos it finds instead of asking for a folder. */
 const DESKTOP = isDesktop();
+/**
+ * The match bot panel: in the app, and on plain-http copies of the site (the dev server). The
+ * https website can't call a bot at an http address on your network, so it's hidden there.
+ */
+const SHOW_BOT = DESKTOP || (typeof location !== "undefined" && location.protocol === "http:");
 
 export function App() {
   const parser = useRef<DemoParser | null>(null);
@@ -199,7 +206,7 @@ export function App() {
   }
 
   const busy = status.kind === "reading" || status.kind === "parsing";
-  const stages = ["unpacking", "header", "positions", "events", "grenades", "building"].filter((s) => s !== "unpacking" || (status.kind === "parsing" && status.compressed));
+  const stages = ["unpacking", "header", "positions", "events", "grenades", "duels", "building"].filter((s) => s !== "unpacking" || (status.kind === "parsing" && status.compressed));
   const stageIdx = status.kind === "parsing" && status.progress ? stages.indexOf(status.progress.stage) : -1;
   return (
     <div
@@ -281,7 +288,7 @@ export function App() {
 
       {status.kind === "error" && <div className="error">{status.message}</div>}
 
-      {(recent.length > 0 || folderPickerSupported()) && (
+      {(recent.length > 0 || folderPickerSupported() || SHOW_BOT) && (
         <div className="lists">
           {DESKTOP ? (
             <DesktopDemos onOpen={open} busy={busy} onError={(message) => setStatus({ kind: "error", message })} />
@@ -322,6 +329,7 @@ export function App() {
               )}
             </section>
           )}
+          {SHOW_BOT && <MatchBot onOpen={open} busy={busy} onError={(message) => setStatus({ kind: "error", message })} />}
           {recent.length > 0 && (
             <section className="panel">
               <div className="panel-head">
@@ -390,7 +398,7 @@ function ago(ms: number): string {
 }
 
 const MAPS = ["de_mirage", "de_inferno", "de_dust2", "de_nuke", "de_ancient", "de_anubis", "de_train", "de_overpass", "de_vertigo", "de_cache"];
-const STAGE_SHORT: Record<string, string> = { unpacking: "Unzip", header: "Header", positions: "Positions", events: "Events", grenades: "Grenades", building: "Replay" };
+const STAGE_SHORT: Record<string, string> = { unpacking: "Unzip", header: "Header", positions: "Positions", events: "Events", grenades: "Grenades", duels: "Duels", building: "Replay" };
 
 function CopyPath({ path }: { path: string }) {
   const [copied, setCopied] = useState(false);

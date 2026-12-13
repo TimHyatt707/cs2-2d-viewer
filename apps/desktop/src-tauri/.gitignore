@@ -1,2 +1,4 @@
 /target/
 /gen/schemas/
+# Node and the match bot, staged by scripts/prepare-embedded-bot.mjs at build time
+/resources/embedded-bot/

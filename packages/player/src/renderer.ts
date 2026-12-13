@@ -2,8 +2,11 @@ import { Application, Assets, ColorMatrixFilter, Container, Graphics, Sprite, Te
 import { FLAG_ALIVE, RADAR_SIZE, TEAM_CT, isLowerLevel, worldToRadar, type Replay } from "@cs2v/replay-format";
 import type { MapInfo } from "@cs2v/map-data";
 import type { ViewState } from "./state";
+import type { Duel, ShotClass } from "./duels";
 import { playerNumbers, renderHeatCanvas, type HeatKind, type HeatPoint } from "./heatmap";
 import { iconUrl } from "./ui/GameIcon";
+
+const SHOT_HEX: Record<ShotClass, number> = { strafe: 0x4cd964, standing: 0x4cd964, slight: 0xf5a524, moving: 0xff4d4d, air: 0xff4d4d };
 
 export const COLORS = {
   t: 0xf5a524,
@@ -79,6 +82,12 @@ export class MapRenderer {
   private focus: { x0: number; y0: number; x1: number; y1: number } | null = null;
   private ready: Promise<void>;
   selected = -1;
+  /** A duel to highlight: a line between the two players while it's live, and its shots by accuracy class. */
+  duel: Duel | null = null;
+  /** Keep the camera on the duel; off once the user pans, zooms or resets the view. */
+  private followDuel = false;
+  /** Last camera step, for frame-rate independent easing. */
+  private camAt = 0;
 
   constructor(
     private host: HTMLElement,
@@ -312,13 +321,31 @@ export class MapRenderer {
     this.fit();
   }
 
+  /** The part of the canvas not covered by panels, optionally less some more at the bottom. */
+  private viewArea(extraBottom = 0) {
+    // Drop side insets on narrow screens, where the panels move below the map.
+    const ins = this.app.screen.width > 1100 ? this.insets : { left: 0, right: 0, top: this.insets.top, bottom: this.insets.bottom };
+    return {
+      ins,
+      w: this.app.screen.width - ins.left - ins.right,
+      h: Math.max(80, this.app.screen.height - ins.top - ins.bottom - extraBottom),
+    };
+  }
+
+  /** Highlights a duel and moves the camera onto it, or clears it and goes back to the whole map. */
+  showDuel(d: Duel | null) {
+    const had = this.duel;
+    this.duel = d;
+    this.followDuel = d !== null;
+    this.camAt = performance.now();
+    if (!d && had) this.fit();
+  }
+
   /** Fits the radar(s) to the canvas and resets zoom. */
   fit() {
     if (!this.app.renderer) return;
-    // Drop side insets on narrow screens, where the panels move below the map.
-    const ins = this.app.screen.width > 1100 ? this.insets : { left: 0, right: 0, top: this.insets.top, bottom: this.insets.bottom };
-    const w = this.app.screen.width - ins.left - ins.right;
-    const h = this.app.screen.height - ins.top - ins.bottom;
+    this.followDuel = false;
+    const { ins, w, h } = this.viewArea();
     const f = this.focus ?? { x0: 0, y0: 0, x1: RADAR_SIZE * this.levels, y1: RADAR_SIZE };
     const cw = f.x1 - f.x0;
     const ch = f.y1 - f.y0;
@@ -341,6 +368,7 @@ export class MapRenderer {
         const mx = e.clientX - rect.left;
         const my = e.clientY - rect.top;
         const factor = Math.exp(-e.deltaY * 0.0015);
+        this.followDuel = false;
         const newZoom = Math.max(0.5, Math.min(8, this.zoom * factor));
         const k = newZoom / this.zoom;
         this.zoom = newZoom;
@@ -356,6 +384,7 @@ export class MapRenderer {
     });
     canvas.addEventListener("pointermove", (e) => {
       if (!drag) return;
+      if (e.clientX !== drag.x || e.clientY !== drag.y) this.followDuel = false;
       this.world.x += e.clientX - drag.x;
       this.world.y += e.clientY - drag.y;
       drag = { x: e.clientX, y: e.clientY };
@@ -452,6 +481,9 @@ export class MapRenderer {
       const alpha = 1 - (s.tick - e.tick) / TRACER_TICKS;
       fx.moveTo(x0, y0).lineTo(x1, y1).stroke({ width: 1.5 * inv, color: COLORS.tracer, alpha: 0.8 * alpha });
     }
+
+    if (this.duel && this.followDuel) this.trackDuel(s, byIndex, replay.meta.tickRate);
+    if (this.duel) this.drawDuel(fx, s, byIndex, inv, replay.meta.tickRate);
 
     // Bomb on the ground / planted.
     const b = s.bomb;
@@ -764,6 +796,78 @@ export class MapRenderer {
   private teamColorOf(s: ViewState, player: number) {
     const f = s.frames.find((p) => p.index === player);
     return f?.team === TEAM_CT ? COLORS.ct : COLORS.t;
+  }
+
+  /**
+   * Eases the camera so both duel players are in frame, zoomed in as far as fits, centred in the
+   * space between the side panels and above the duel strip. Follows them while the duel plays.
+   */
+  private trackDuel(s: ViewState, byIndex: Map<number, { x: number; y: number; z: number }>, rate: number) {
+    const d = this.duel!;
+    if (s.roundIndex !== d.roundIndex || s.tick < d.startTick - 2 * rate || s.tick > d.endTick + 2 * rate) return;
+    const a = byIndex.get(d.sides[0].player);
+    const b = byIndex.get(d.sides[1].player);
+    if (!a || !b) return;
+    const [ax, ay] = this.toScreen(a.x, a.y, a.z);
+    const [bx, by] = this.toScreen(b.x, b.y, b.z);
+    const PAD = 70; // radar pixels around the two players
+    const bw = Math.abs(bx - ax) + PAD * 2;
+    const bh = Math.abs(by - ay) + PAD * 2;
+    const { ins, w, h } = this.viewArea(150); // the duel strip sits above the timeline
+    const zoom = Math.max(1, Math.min(3.5, Math.min(w / bw, h / bh) / this.fitScale));
+    const scale = this.fitScale * zoom;
+
+    const now = performance.now();
+    const dt = Math.min(0.1, Math.max(0, (now - this.camAt) / 1000));
+    this.camAt = now;
+    const k = 1 - Math.exp(-dt * 6); // about 95% of the way in half a second
+    const fromScale = this.world.scale.x;
+    const newScale = fromScale + (scale - fromScale) * k;
+    // Ease the screen position of the duel's centre, not the raw offset, so zooming doesn't swing it.
+    const cx = (ax + bx) / 2;
+    const cy = (ay + by) / 2;
+    const sx = this.world.x + cx * fromScale;
+    const sy = this.world.y + cy * fromScale;
+    const nsx = sx + (ins.left + w / 2 - sx) * k;
+    const nsy = sy + (ins.top + h / 2 - sy) * k;
+    this.zoom = newScale / this.fitScale;
+    this.world.scale.set(newScale);
+    this.world.position.set(nsx - cx * newScale, nsy - cy * newScale);
+  }
+
+  private drawDuel(fx: Graphics, s: ViewState, byIndex: Map<number, { x: number; y: number; z: number }>, inv: number, rate: number) {
+    const d = this.duel!;
+    if (s.roundIndex !== d.roundIndex || s.tick < d.startTick - rate || s.tick > d.endTick + rate) return;
+    const a = byIndex.get(d.sides[0].player);
+    const b = byIndex.get(d.sides[1].player);
+    if (!a || !b) return;
+    const [ax, ay] = this.toScreen(a.x, a.y, a.z);
+    const [bx, by] = this.toScreen(b.x, b.y, b.z);
+    const live = s.tick >= d.startTick && s.tick <= d.endTick;
+    // Dashed line between the two.
+    const len = Math.hypot(bx - ax, by - ay);
+    const dash = 7 * inv;
+    for (let t = 0; t < len; t += dash * 2) {
+      const k0 = t / len;
+      const k1 = Math.min(1, (t + dash) / len);
+      fx.moveTo(ax + (bx - ax) * k0, ay + (by - ay) * k0).lineTo(ax + (bx - ax) * k1, ay + (by - ay) * k1);
+    }
+    fx.stroke({ width: 1.6 * inv, color: 0xffffff, alpha: live ? 0.7 : 0.3 });
+    for (const [x, y] of [[ax, ay], [bx, by]]) {
+      fx.circle(x, y, 13 * inv).stroke({ width: 2 * inv, color: 0xffffff, alpha: live ? 0.55 : 0.25 });
+    }
+    // Each shot pulses on the shooter in its class colour for half a second.
+    for (const side of d.sides) {
+      const f = byIndex.get(side.player);
+      if (!f) continue;
+      const [x, y] = this.toScreen(f.x, f.y, f.z);
+      for (const sh of side.shots) {
+        const age = s.tick - sh.tick;
+        if (age < 0 || age > rate / 2) continue;
+        const k = 1 - age / (rate / 2);
+        fx.circle(x, y, (10 + 10 * (1 - k)) * inv).stroke({ width: 3 * inv, color: SHOT_HEX[sh.cls], alpha: k });
+      }
+    }
   }
 
   destroy() {

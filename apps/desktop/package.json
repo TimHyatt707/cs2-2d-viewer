@@ -5,8 +5,9 @@
   "type": "module",
   "scripts": {
     "tauri": "tauri",
-    "dev": "tauri dev",
-    "build": "tauri build"
+    "dev": "pnpm prepare-bot && tauri dev",
+    "build": "pnpm prepare-bot && tauri build",
+    "prepare-bot": "node ../../scripts/prepare-embedded-bot.mjs"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.13.0"

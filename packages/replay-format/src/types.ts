@@ -42,6 +42,11 @@ export interface RoundTracks {
   grenadePath: Float32Array;
   /** Callout the player was in (index into `Replay.places`). Missing in replays parsed before callouts were added. */
   place?: Uint8Array;
+  /**
+   * Who had this player spotted (the game's radar flag, i.e. line of sight): bit `q` set means
+   * player `q` saw player `p`. Only players with index < 32. Missing in replays parsed before duels.
+   */
+  spotted?: Uint32Array;
 }
 
 export type GrenadeKind = "smoke" | "flash" | "he" | "molotov" | "incendiary" | "decoy";
@@ -97,6 +102,22 @@ export interface ShotEvent {
   tick: number;
   player: number;
   weapon: string;
+  /**
+   * The shooter's state at the shot (missing in replays parsed before duels were added).
+   * speed: horizontal speed in units/s; vz: vertical speed; pitch/yaw: view angles in degrees;
+   * air: in the air; duck: crouched; walk: shift-walking; scoped; spray: shots fired in the
+   * current spray (the game's counter); pen: the weapon's accuracy penalty.
+   */
+  speed?: number;
+  vz?: number;
+  pitch?: number;
+  yaw?: number;
+  air?: boolean;
+  duck?: boolean;
+  walk?: boolean;
+  scoped?: boolean;
+  spray?: number;
+  pen?: number;
 }
 
 export type BombAction = "pickup" | "drop" | "plant" | "defuse" | "explode";
@@ -142,6 +163,15 @@ export interface RoundInfo {
   clanCT: string;
   /** Each player's equipment value once buying is done (by player index; 0 = not playing). Missing in older replays. */
   equip?: number[];
+  /**
+   * Exact-tick sightings around each fight, for reaction times. `sightWindows` is a flat list of
+   * [firstTick, lastTick] ranges read at every tick; `sight` is a flat list of
+   * [viewer, target, fromTick, toTick] intervals in which `viewer` had `target` spotted, clipped
+   * to those ranges (an interval that starts at its window's first tick may have started earlier).
+   * Missing in replays parsed before reaction times were refined.
+   */
+  sightWindows?: number[];
+  sight?: number[];
 }
 
 export interface Round extends RoundInfo {
