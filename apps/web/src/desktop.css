@@ -19,3 +19,7 @@
 .desk-folder-btn:hover { color: #eef1f6; border-color: rgba(255, 255, 255, 0.3); }
 .desk-folder-hidden code { color: #5d6676; text-decoration: line-through; }
 .desk-folders-note { margin: 6px 0 0; color: #5d6676; }
+
+.steam-sync { display:flex; align-items:center; flex-wrap:wrap; gap:8px 12px; margin:12px 0; font-size:13px; }
+.steam-sync span { flex:1 1 240px; opacity:.8; }
+.steam-sync strong { flex-basis:100%; font-weight:500; }

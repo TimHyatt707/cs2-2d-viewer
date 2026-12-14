@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { prettyMapName } from "@cs2v/map-data";
 import {
   extraFolders,
@@ -30,6 +32,26 @@ export function DesktopDemos({ onOpen, busy, onError }: { onOpen: (f: File) => v
   const [now, setNow] = useState(Date.now());
   const known = useRef<Set<string> | null>(null);
   const [fresh, setFresh] = useState<Set<string>>(new Set());
+
+  const [steamStatus, setSteamStatus] = useState("");
+  useEffect(() => {
+    const subscription = listen<string>("steam-sync", ({ payload }) => setSteamStatus(payload));
+    return () => { void subscription.then((stop) => stop()); };
+  }, []);
+
+  async function syncSteam() {
+    setSteamStatus("Sign in on Steam and leave Personal Game Data open to sync.");
+    try {
+      const dir = await invoke<string>("steam_history");
+      if (!extra.includes(dir)) {
+        const next = [...extra, dir];
+        setExtraFolders(next);
+        setExtra(next);
+      }
+    } catch (err) {
+      setSteamStatus(String(err));
+    }
+  }
 
   const auto = found ? found.map((f) => f.path).filter((p) => !hidden.includes(p)) : null;
   const hiddenFound = found ? found.map((f) => f.path).filter((p) => hidden.includes(p)) : [];
@@ -117,6 +139,12 @@ export function DesktopDemos({ onOpen, busy, onError }: { onOpen: (f: File) => v
           <button onClick={() => refresh()}>Refresh</button>
           <button onClick={addFolder}>Add folder</button>
         </span>
+      </div>
+
+      <div className="steam-sync">
+        <button onClick={syncSteam}>Sync from Steam</button>
+        <span>Checks your five latest available replays every 15 minutes while the Steam history window is open. Close it to stop new scans.</span>
+        {steamStatus && <strong role="status">{steamStatus}</strong>}
       </div>
 
       {demos === null ? (

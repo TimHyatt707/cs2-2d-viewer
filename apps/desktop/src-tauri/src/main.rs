@@ -7,6 +7,7 @@
 
 mod bot_setup;
 mod demos;
+mod history;
 mod embedded_bot;
 mod steam;
 mod tray;
@@ -44,6 +45,7 @@ fn main() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            history::steam_history,
             steam::demo_folders,
             demos::list_demos,
             demos::read_demo,
