@@ -11,6 +11,8 @@ mod embedded_bot;
 mod steam;
 mod tray;
 mod watch;
+#[cfg(windows)]
+mod update;
 
 use tauri::{Manager, RunEvent, WindowEvent};
 
