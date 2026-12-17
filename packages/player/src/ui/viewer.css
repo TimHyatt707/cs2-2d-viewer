@@ -406,6 +406,15 @@
 .cs2v-card-weapon { display: inline-flex; align-items: center; justify-content: flex-end; gap: 7px; }
 .cs2v-team.ct .cs2v-card-weapon { justify-content: flex-start; }
 .cs2v-card-weapon .cs2v-gi { color: #eef1f6; opacity: 0.92; }
+.cs2v-card-items { flex: 1; min-width: 0; display: inline-flex; align-items: center; justify-content: flex-end; gap: 5px; overflow: hidden; }
+.cs2v-team.ct .cs2v-card-items { justify-content: flex-start; }
+.cs2v-card-items .cs2v-gi { color: #c3cad6; opacity: 0.55; }
+.cs2v-card-items .cs2v-gi.active { color: #ffffff; opacity: 1; filter: drop-shadow(0 0 3px rgba(255, 255, 255, 0.45)); }
+.cs2v-card-meta { display: flex; align-items: center; gap: 6px; min-height: 13px; }
+.cs2v-team.ct .cs2v-card-meta { flex-direction: row-reverse; }
+.cs2v-card-weapon-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 11px/1 var(--cond); letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); text-align: right; }
+.cs2v-team.ct .cs2v-card-weapon-name { text-align: left; }
+.cs2v-card-value { font: 600 12px/1 var(--cond); color: #b9c2d0; font-variant-numeric: tabular-nums; letter-spacing: 0.03em; }
 .cs2v-kw { gap: 6px; }
 .cs2v-kw .cs2v-gi { color: #e9edf3; }
 .cs2v-kw .cs2v-gi.wep { color: #ffffff; }
