@@ -4,6 +4,7 @@ import { Skull } from "./icons";
 import { GameIcon, iconForWeaponName } from "./GameIcon";
 import { roundFlashStats } from "../stats";
 import { playerNumbers } from "../heatmap";
+import { loadout } from "../loadout";
 
 interface Props {
   replay: Replay;
@@ -39,6 +40,12 @@ export function TeamPanel({ replay, state, team, selected, onSelect }: Props) {
         const hp = isAlive ? f.health : 0;
         const fl = flashes.get(f.index);
         const blind = state.blind.get(f.index);
+        const items = isAlive ? loadout(replay, f) : null;
+        const flashStat = fl && (
+          <span className="cs2v-flashstat" title={`Flashed ${fl.flashed} enem${fl.flashed > 1 ? "ies" : "y"} for ${fl.seconds.toFixed(1)} s this round`}>
+            ⚡{fl.flashed} · {fl.seconds.toFixed(1)}s
+          </span>
+        );
         return (
           <button
             key={f.index}
@@ -75,16 +82,38 @@ export function TeamPanel({ replay, state, team, selected, onSelect }: Props) {
                     <GameIcon name="c4" size={15} />
                   </span>
                 )}
-                {fl && (
-                  <span className="cs2v-flashstat" title={`Flashed ${fl.flashed} enem${fl.flashed > 1 ? "ies" : "y"} for ${fl.seconds.toFixed(1)} s this round`}>
-                    ⚡{fl.flashed} · {fl.seconds.toFixed(1)}s
+                {!items && flashStat}
+                {items ? (
+                  <span className="cs2v-card-items">
+                    {items.map((it, i) => {
+                      const icon = iconForWeaponName(it.name);
+                      return icon ? (
+                        <GameIcon
+                          key={i}
+                          name={icon}
+                          size={it.kind === "grenade" ? 14 : 15}
+                          className={it.active ? "active" : undefined}
+                          title={it.active ? `${it.name} (in hand)` : it.name}
+                        />
+                      ) : null;
+                    })}
+                  </span>
+                ) : (
+                  <span className="cs2v-card-weapon" title={raw}>
+                    {isAlive && iconForWeaponName(raw) && <GameIcon name={iconForWeaponName(raw)!} size={17} />}
+                    {isAlive ? weapon : ""}
                   </span>
                 )}
-                <span className="cs2v-card-weapon" title={raw}>
-                  {isAlive && iconForWeaponName(raw) && <GameIcon name={iconForWeaponName(raw)!} size={17} />}
-                  {isAlive ? weapon : ""}
-                </span>
               </span>
+              {items && (
+                <span className="cs2v-card-meta">
+                  {flashStat}
+                  <span className="cs2v-card-weapon-name">{weapon}</span>
+                  <span className="cs2v-card-value" title="Equipment value: weapons, grenades, armor and kit">
+                    EQ ${f.value.toLocaleString("en-US")}
+                  </span>
+                </span>
+              )}
             </span>
             {blind && isAlive && <span className="cs2v-card-blind" style={{ opacity: Math.min(1, blind.remaining / 1.5) * 0.55 }} />}
             <span className="cs2v-card-bar">

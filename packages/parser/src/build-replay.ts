@@ -60,6 +60,7 @@ const TICK_PROPS = [
   "team_clan_name",
   "last_place_name",
   "current_equip_value",
+  "inventory",
 ];
 
 /**
@@ -222,6 +223,23 @@ function assemble(
     return id;
   };
 
+  // Inventory table: each distinct list of carried items, as weapon ids.
+  const inventories: number[][] = [[]];
+  const inventoryIdx = new Map<string, number>([["", 0]]);
+  const inventoryId = (items: unknown) => {
+    if (!Array.isArray(items) || items.length === 0) return 0;
+    const ids = items.map(weaponId);
+    const key = ids.join(",");
+    let id = inventoryIdx.get(key);
+    if (id === undefined) {
+      id = inventories.length;
+      if (id > 65535) return 0;
+      inventories.push(ids);
+      inventoryIdx.set(key, id);
+    }
+    return id;
+  };
+
   // Callout table.
   const places = [""];
   const placeIdx = new Map<string, number>([["", 0]]);
@@ -246,6 +264,7 @@ function assemble(
   const ALIVE = col<boolean>("is_alive"), FLASH = col<number>("flash_duration"), CLAN = col<string>("team_clan_name");
   const PLACE = col<string>("last_place_name");
   const EQUIP = col<number>("current_equip_value");
+  const INV = col<unknown>("inventory");
   // Spotting rows, grouped by tick like the position rows.
   const spotTick = (spots?.tick ?? []) as number[];
   const spotSid = (spots?.steamid ?? []) as unknown[];
@@ -290,6 +309,8 @@ function assemble(
       flash: new Uint8Array(n),
       grenadePath: new Float32Array(0),
       place: new Uint8Array(n),
+      inventory: new Uint16Array(n),
+      value: new Uint16Array(n),
       ...(hasSpotted ? { spotted: new Uint32Array(n) } : {}),
     };
     let clanT = "";
@@ -314,6 +335,8 @@ function assemble(
           tracks.money[k] = clamp(BAL[i] ?? 0, 65535);
           tracks.weapon[k] = weaponId(WEP[i]);
           tracks.place![k] = placeId(PLACE[i]);
+          tracks.inventory![k] = ALIVE[i] ? inventoryId(INV[i]) : 0;
+          tracks.value![k] = ALIVE[i] ? clamp(EQUIP[i] ?? 0, 65535) : 0;
           const at = firstTick + s * stride;
           if (at >= r.freezeEndTick && at <= buyEnd && ALIVE[i]) equip[p] = Math.max(equip[p], EQUIP[i] ?? 0);
           tracks.team[k] = team;
@@ -403,6 +426,7 @@ function assemble(
     players: finalPlayers,
     weapons,
     places,
+    inventories,
     rounds: outRounds,
   };
 }

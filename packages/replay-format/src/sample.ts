@@ -14,6 +14,10 @@ export interface PlayerFrame {
   team: number;
   flags: number;
   flash: number;
+  /** Index into `Replay.inventories`; 0 when empty or not recorded. */
+  inventory: number;
+  /** Equipment value in dollars; 0 when not recorded. */
+  value: number;
 }
 
 /** Index of the round containing `tick` (the last round whose start is <= tick). */
@@ -61,6 +65,8 @@ export function framesAt(replay: Replay, round: Round, tick: number, stride = re
       team: t.team[i0],
       flags: t.flags[i0],
       flash: t.flash[i0],
+      inventory: t.inventory?.[i0] ?? 0,
+      value: t.value?.[i0] ?? 0,
     });
   }
   return out;

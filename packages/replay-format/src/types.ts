@@ -47,6 +47,10 @@ export interface RoundTracks {
    * player `q` saw player `p`. Only players with index < 32. Missing in replays parsed before duels.
    */
   spotted?: Uint32Array;
+  /** Everything the player carries (index into `Replay.inventories`). Missing in replays parsed before inventories. */
+  inventory?: Uint16Array;
+  /** The game's equipment value: weapons, grenades, armor and kit, in dollars. Missing in replays parsed before inventories. */
+  value?: Uint16Array;
 }
 
 export type GrenadeKind = "smoke" | "flash" | "he" | "molotov" | "incendiary" | "decoy";
@@ -204,6 +208,11 @@ export interface Replay {
   weapons: string[];
   /** Callout names from the map's nav mesh (e.g. "Banana"); index 0 is "" (unknown). */
   places?: string[];
+  /**
+   * Distinct inventories, each a list of indexes into `weapons` in the game's order (duplicates for
+   * a second flashbang). Index 0 is the empty inventory. Missing in replays parsed before inventories.
+   */
+  inventories?: number[][];
   rounds: Round[];
 }
 
